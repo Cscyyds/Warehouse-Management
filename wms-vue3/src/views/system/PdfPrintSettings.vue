@@ -1,11 +1,28 @@
 <template>
   <div class="pdf-settings-page">
     <header class="settings-header">
-      <div><h2>打印设置</h2><p>为公司统一设置三类单据的默认显示字段。</p></div>
+      <div><h2>打印设置</h2><p>为公司统一设置订单与财务共十一类单据的默认显示字段。</p></div>
       <el-tag effect="plain">公司共用</el-tag>
     </header>
+    <div class="group-switcher" role="tablist" aria-label="单据分类">
+      <button
+        v-for="group in groups"
+        :key="group.key"
+        type="button"
+        role="tab"
+        class="group-pill"
+        :class="{ 'is-active': activeGroup === group.key }"
+        :aria-selected="activeGroup === group.key"
+        :disabled="saving"
+        @click="selectGroup(group.key)"
+      >
+        <span>{{ group.label }}</span>
+        <span class="group-count">{{ group.kinds.length }}</span>
+        <span v-if="groupDirty(group.key)" class="unsaved-dot" aria-label="该分类有未保存修改" />
+      </button>
+    </div>
     <el-tabs v-model="activeKind" class="document-tabs">
-      <el-tab-pane v-for="kind in kinds" :key="kind" :name="kind" :disabled="saving">
+      <el-tab-pane v-for="kind in visibleKinds" :key="kind" :name="kind" :disabled="saving">
         <template #label><span>{{ PDF_PRINT_TITLES[kind] }}<span v-if="dirty(kind)" class="unsaved-dot" aria-label="有未保存修改" /></span></template>
       </el-tab-pane>
     </el-tabs>
@@ -31,23 +48,29 @@
         </div>
       </div>
       <el-alert v-if="saveError" :title="saveError" type="error" :closable="false" show-icon class="save-error" />
-      <div class="preview-selector">
-        <div><span class="selector-label">预览单据</span><strong>{{ samples[activeKind]?.no || (sampleLoads[activeKind] ? '正在选择预览示例…' : '暂无可用单据') }}</strong>
-          <span v-if="samples[activeKind]" class="sample-party">{{ samples[activeKind]?.partyName }}</span></div>
-        <el-button :disabled="saving || !canPreview" @click="sampleVisible = true">{{ samples[activeKind] ? '更换单据' : '选择单据预览' }}</el-button>
+      <div class="preview-banner">
+        <div>
+          <span class="selector-label">预览数据</span>
+          <strong>{{ PDF_PRINT_TITLES[activeKind] }}仿真模板示例</strong>
+          <span class="sample-party">使用本地虚拟数据渲染，不读取真实业务单据，避免泄露真实信息</span>
+        </div>
+        <el-tag type="info" size="small" effect="plain">仿真模板</el-tag>
       </div>
-      <p v-if="sampleErrors[activeKind]" class="settings-hint" role="alert">{{ sampleErrors[activeKind] }}
-        <el-button link type="primary" @click="ensureDefaultSample(activeKind)">重试选择</el-button>
-      </p>
-      <p class="settings-hint">勾选表示默认显示。Logo、品牌名、公司名、单号和页码固定显示。{{ canPreview ? '预览使用当前勾选，保存后对公司用户生效。' : '当前账号没有该类单据的预览或查询权限，仍可维护默认字段。' }}</p>
-      <PdfExportEditor :key="activeKind" :model-value="true" :kind="activeKind"
-        :bill-id="samples[activeKind]?.id || ''" :bill-no="samples[activeKind]?.no"
-        :initial-shown-fields="seeds[activeKind]" :configuration-mode="true"
-        :disabled="!canManage || saving" :preview-fetcher="previewFetcher"
-        @change="fields => drafts[activeKind] = fields" />
+      <p class="settings-hint">勾选表示默认显示。Logo、品牌名、公司名、单号和页码固定显示。预览随当前勾选实时更新，保存后对公司用户生效。</p>
+      <PdfExportEditor
+        :key="activeKind"
+        :model-value="true"
+        :kind="activeKind"
+        :bill-id="`template-preview:${activeKind}`"
+        :bill-no="PDF_PRINT_TITLES[activeKind]"
+        :initial-shown-fields="seeds[activeKind]"
+        :configuration-mode="true"
+        :disabled="!canManage || saving"
+        :preview-fetcher="previewFetcher"
+        @change="fields => drafts[activeKind] = fields"
+      />
       <p class="settings-footnote">业务页面打印时仍可临时调整；临时调整不会修改公司默认方案。</p>
     </template>
-    <PdfSampleSelectDialog v-model="sampleVisible" :kind="activeKind" @select="selectPreviewSample" />
   </div>
 </template>
 
@@ -56,75 +79,53 @@ import { computed, onActivated, onBeforeUnmount, onDeactivated, onMounted, react
 import { onBeforeRouteLeave } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import PdfExportEditor from '@/components/PdfExportEditor.vue'
-import PdfSampleSelectDialog from '@/components/PdfSampleSelectDialog.vue'
-import { getFirstPdfPreviewSample, type PdfPreviewSample } from '@/api/modules/pdfPreviewSamples'
-import { getPdfPrintSettings, savePdfPrintSetting, type PdfPrintSetting } from '@/api/modules/pdfPrintSettings'
-import { printPurchaseOrderPdf } from '@/api/modules/purchase'
-import { printSalesOrderPdf } from '@/api/modules/sales'
-import { printCustomerOrderPdf } from '@/api/modules/customerOrder'
-import { allFieldKeys, defaultShownFields, PDF_CATALOGUES } from '@/config/pdfExportOptions'
 import {
-  PDF_PRINT_ENDPOINTS, PDF_PRINT_SETTING_KINDS, PDF_PRINT_TITLES, PDF_CATALOGUE_VERSION,
+  getPdfPrintSettings,
+  previewPdfPrintSettingTemplate,
+  savePdfPrintSetting,
+  type PdfPrintSetting,
+} from '@/api/modules/pdfPrintSettings'
+import { allFieldKeys, defaultShownFields, PDF_CATALOGUES, type PdfDocKind } from '@/config/pdfExportOptions'
+import {
+  PDF_PRINT_SETTING_GROUPS, PDF_PRINT_SETTING_KINDS, PDF_PRINT_TITLES, PDF_CATALOGUE_VERSION,
   resolvePdfPrintSetting, samePdfShownFields, validatePdfShownFields,
-  type PdfPrintSettingKind,
+  type PdfPrintSettingGroupKey,
 } from '@/utils/pdfPrintSettings'
 import { usePermissionStore } from '@/stores/permission'
 import { confirmAction } from '@/utils/actionDialog'
+import { requestPdfPreview } from '@/utils/download'
 import type { PdfPreviewRequest } from '@/utils/pdfPreview'
 
-const kinds: PdfPrintSettingKind[] = [...PDF_PRINT_SETTING_KINDS]
-const activeKind = ref<PdfPrintSettingKind>('purchase')
-const settings = reactive<Partial<Record<PdfPrintSettingKind, PdfPrintSetting>>>({})
-const drafts = reactive<Partial<Record<PdfPrintSettingKind, string[]>>>({})
-const seeds = reactive<Partial<Record<PdfPrintSettingKind, string[]>>>({})
-const samples = reactive<Partial<Record<PdfPrintSettingKind, PdfPreviewSample>>>({})
-const sampleLoads = reactive<Partial<Record<PdfPrintSettingKind, boolean>>>({})
-const sampleErrors = reactive<Partial<Record<PdfPrintSettingKind, string>>>({})
+const groups = PDF_PRINT_SETTING_GROUPS
+const kinds: PdfDocKind[] = [...PDF_PRINT_SETTING_KINDS]
+const activeGroup = ref<PdfPrintSettingGroupKey>('order')
+const activeKind = ref<PdfDocKind>('purchase')
+const visibleKinds = computed(() => groups.find(group => group.key === activeGroup.value)?.kinds ?? kinds)
+const settings = reactive<Partial<Record<PdfDocKind, PdfPrintSetting>>>({})
+const drafts = reactive<Partial<Record<PdfDocKind, string[]>>>({})
+const seeds = reactive<Partial<Record<PdfDocKind, string[]>>>({})
 const loading = ref(true)
 const saving = ref(false)
 const loadError = ref('')
 const saveError = ref('')
-const sampleVisible = ref(false)
 const permission = usePermissionStore()
 const canManage = computed(() => permission.hasUrlPerm('POST /api/v1/tenant-pdf-print-settings/update'))
-const listEndpoints: Record<PdfPrintSettingKind, string> = {
-  purchase: 'GET /api/v1/tenant-purchase-orders/list', sales: 'GET /api/v1/tenant-sales-orders/list',
-  customerOrder: 'GET /api/v1/tenant-customer-orders/list',
-}
-const canPreview = computed(() => permission.hasUrlPerm(PDF_PRINT_ENDPOINTS[activeKind.value]) && permission.hasUrlPerm(listEndpoints[activeKind.value]))
 const catalogue = computed(() => PDF_CATALOGUES[activeKind.value])
 const currentSetting = computed(() => settings[activeKind.value])
 const anyDirty = computed(() => kinds.some(dirty))
 let sequence = 0
-let sampleGeneration = 0
 let session = localStorage.getItem('token')
 
-function cancelSampleLoads() {
-  sampleGeneration++
-  for (const kind of kinds) sampleLoads[kind] = false
+function selectGroup(groupKey: PdfPrintSettingGroupKey) {
+  if (saving.value || activeGroup.value === groupKey) return
+  activeGroup.value = groupKey
+  const group = groups.find(item => item.key === groupKey)
+  if (group && !group.kinds.includes(activeKind.value)) activeKind.value = group.kinds[0]
 }
-function selectPreviewSample(sample: PdfPreviewSample) {
-  samples[activeKind.value] = sample
-  sampleErrors[activeKind.value] = ''
+function groupDirty(groupKey: PdfPrintSettingGroupKey): boolean {
+  return groups.find(item => item.key === groupKey)?.kinds.some(dirty) ?? false
 }
-async function ensureDefaultSample(kind: PdfPrintSettingKind) {
-  if (samples[kind] || sampleLoads[kind] || !settings[kind]
-      || !permission.hasUrlPerm(PDF_PRINT_ENDPOINTS[kind]) || !permission.hasUrlPerm(listEndpoints[kind])) return
-  const generation = sampleGeneration
-  const token = localStorage.getItem('token')
-  sampleLoads[kind] = true; sampleErrors[kind] = ''
-  try {
-    const sample = await getFirstPdfPreviewSample(kind)
-    if (generation !== sampleGeneration || token !== localStorage.getItem('token') || samples[kind]) return
-    if (sample) samples[kind] = sample
-  } catch (err: any) {
-    if (generation === sampleGeneration && token === localStorage.getItem('token')) {
-      sampleErrors[kind] = `自动选择示例失败，字段设置仍可保存。${err?.message || '请重试或手动选择单据。'}`
-    }
-  } finally { if (generation === sampleGeneration) sampleLoads[kind] = false }
-}
-
-function dirty(kind: PdfPrintSettingKind): boolean {
+function dirty(kind: PdfDocKind): boolean {
   const saved = settings[kind]
   return !!saved && !samePdfShownFields(drafts[kind] || [], resolvePdfPrintSetting(PDF_CATALOGUES[kind], saved))
 }
@@ -148,7 +149,6 @@ async function loadSettings() {
       return { kind, setting, fields: resolvePdfPrintSetting(PDF_CATALOGUES[kind], setting) }
     })
     for (const { kind, setting, fields } of validated) { settings[kind] = setting; drafts[kind] = [...fields]; seeds[kind] = [...fields] }
-    void ensureDefaultSample(activeKind.value)
   } catch (err: any) {
     if (current === sequence) loadError.value = err?.message || '读取公司打印方案失败，请重新加载'
   } finally { if (current === sequence) loading.value = false }
@@ -177,20 +177,19 @@ async function save() {
   finally { saving.value = false }
 }
 function previewFetcher(request: PdfPreviewRequest): Promise<Blob> {
-  const options = {
+  return requestPdfPreview(() => previewPdfPrintSettingTemplate(request.kind, {
     hide_fields: request.hideFields,
     hide_sections: request.hideSections,
     page_orientation: request.pageOrientation,
-  }
-  if (request.kind === 'purchase') return printPurchaseOrderPdf(request.billId, options)
-  if (request.kind === 'sales') return printSalesOrderPdf(request.billId, options)
-  return printCustomerOrderPdf(request.billId, options)
+  }))
 }
 function beforeUnload(event: BeforeUnloadEvent) { if (anyDirty.value) { event.preventDefault(); event.returnValue = '' } }
 
-watch(activeKind, kind => { seeds[kind] = [...(drafts[kind] || [])]; saveError.value = '' })
-watch([activeKind, () => !!currentSetting.value, canPreview], ([kind, ready, allowed]) => {
-  if (ready && allowed) void ensureDefaultSample(kind)
+watch(activeKind, kind => {
+  const group = groups.find(item => item.kinds.includes(kind))
+  if (group) activeGroup.value = group.key
+  seeds[kind] = [...(drafts[kind] || [])]
+  saveError.value = ''
 })
 onBeforeRouteLeave(async () => {
   if (saving.value || !await confirmDiscard()) return false
@@ -208,33 +207,38 @@ let skipFirstActivate = true
 onActivated(() => {
   if (skipFirstActivate) { skipFirstActivate = false; return }
   if (session !== localStorage.getItem('token')) {
-    cancelSampleLoads()
-    for (const kind of kinds) { delete settings[kind]; delete drafts[kind]; delete seeds[kind]; delete samples[kind]; delete sampleErrors[kind] }
+    for (const kind of kinds) { delete settings[kind]; delete drafts[kind]; delete seeds[kind] }
     void loadSettings()
   } else if (!anyDirty.value) void loadSettings()
 })
-onDeactivated(() => { sequence++; cancelSampleLoads(); sampleVisible.value = false })
-onBeforeUnmount(() => { sequence++; cancelSampleLoads(); window.removeEventListener('beforeunload', beforeUnload) })
+onDeactivated(() => { sequence++ })
+onBeforeUnmount(() => { sequence++; window.removeEventListener('beforeunload', beforeUnload) })
 </script>
 
 <style scoped>
 .pdf-settings-page { padding: 24px 28px; background: var(--bg-white); border-radius: var(--radius-md); color: var(--text-primary); }
-.settings-header, .settings-toolbar, .preview-selector { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+.settings-header, .settings-toolbar, .preview-banner { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
 .settings-header h2 { margin: 0; font-size: 22px; font-weight: 650; }
 .settings-header p { margin: 8px 0 0; color: var(--text-secondary); font-size: 13px; }
-.document-tabs { margin-top: 20px; }
+.group-switcher { display: inline-flex; align-items: center; gap: 8px; margin-top: 18px; padding: 4px; background: var(--el-fill-color-light); border: 1px solid var(--border-light); border-radius: 8px; }
+.group-pill { display: inline-flex; align-items: center; gap: 6px; padding: 6px 14px; border: 0; border-radius: 6px; background: transparent; color: var(--text-secondary); font-size: 13px; font-weight: 500; cursor: pointer; transition: background-color .15s, color .15s, box-shadow .15s; }
+.group-pill:hover:not(:disabled) { color: var(--text-primary); }
+.group-pill.is-active { background: var(--bg-white); color: var(--primary); font-weight: 600; box-shadow: var(--shadow-sm); }
+.group-pill:disabled { opacity: .6; cursor: not-allowed; }
+.group-count { font-size: 12px; padding: 1px 6px; border-radius: 999px; background: color-mix(in srgb, currentColor 10%, transparent); font-variant-numeric: tabular-nums; }
+.document-tabs { margin-top: 12px; }
 .unsaved-dot { display: inline-block; width: 6px; height: 6px; margin-left: 6px; border-radius: 50%; background: var(--el-color-warning); vertical-align: middle; }
 .settings-toolbar { flex-wrap: wrap; margin: 6px 0 18px; }
 .setting-status, .settings-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
 .setting-status { color: var(--text-secondary); font-size: 12px; }
 .settings-actions .el-button + .el-button { margin-left: 0; }
-.preview-selector { padding: 12px 16px; background: var(--el-fill-color-light); border: 1px solid var(--border-light); border-radius: 8px; }
+.preview-banner { padding: 12px 16px; background: var(--el-fill-color-light); border: 1px solid var(--border-light); border-radius: 8px; }
 .selector-label { margin-right: 16px; color: var(--text-secondary); font-size: 13px; }
-.preview-selector strong { font-size: 14px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.preview-banner strong { font-size: 14px; font-weight: 600; }
 .sample-party { margin-left: 12px; color: var(--text-secondary); font-size: 13px; }
 .settings-hint, .settings-footnote { font-size: 12px; color: var(--text-secondary); line-height: 1.7; }
 .settings-footnote { margin-bottom: 0; }
 .settings-loading { min-height: 380px; display: grid; place-items: center; color: var(--text-secondary); }
 .save-error { margin-bottom: 16px; }
-@media (max-width: 768px) { .pdf-settings-page { padding: 16px; } .settings-header, .preview-selector { align-items: flex-start; } .settings-actions { width: 100%; } }
+@media (max-width: 768px) { .pdf-settings-page { padding: 16px; } .settings-header, .preview-banner { align-items: flex-start; } .settings-actions { width: 100%; } }
 </style>

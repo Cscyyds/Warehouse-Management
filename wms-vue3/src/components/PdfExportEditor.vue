@@ -51,7 +51,7 @@
           </div>
           <div v-else-if="!hasAnyLayer && !previewBusy" class="pdf-preview__empty">
             <el-icon><Document /></el-icon>
-            <span>{{ configurationMode ? '选择一张单据预览当前字段方案' : '暂无预览' }}</span>
+            <span>{{ configurationMode ? '暂无模板示例预览' : '暂无预览' }}</span>
           </div>
         </div>
         <p class="pdf-preview__foot">预览随右侧选择实时更新；下拉或滚动可查看多页。</p>

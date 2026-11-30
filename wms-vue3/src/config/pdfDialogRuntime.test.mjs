@@ -53,7 +53,17 @@ function mount(fetcher, converter) {
     defineProps: () => props,
     defineEmits: () => (name, value) => { events.push([name, value]); if (name === 'update:modelValue') props.modelValue = value },
     defineExpose() {},
-    getEffectivePdfPrintSetting: async () => { throw new Error('finance kinds should not fetch order print settings') },
+    getEffectivePdfPrintSetting: async kind => ({
+      data: {
+        doc_kind: kind,
+        shown_fields: null,
+        catalogue_version: 1,
+        revision: 0,
+        source: 'system',
+        updated_by_name: '',
+        updated_at: null,
+      },
+    }),
     showErrorDialog: message => { throw new Error(message) },
     localStorage: { getItem: () => 'session' },
   }
@@ -127,6 +137,7 @@ test('closing during data URL conversion cannot recreate a stale layer', async (
 test('confirmation captures the selected orientation and subsequent changes cannot mutate it', async () => {
   const instance = mount(async () => new Blob(['%PDF']))
   try {
+    await flush()
     instance.pageOrientation.value = 'portrait'
     instance.onConfirm()
     const snapshot = instance.events.find(([name]) => name === 'confirm')[1]

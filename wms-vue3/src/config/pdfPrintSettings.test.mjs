@@ -24,24 +24,40 @@ const logic = load('utils/pdfPrintSettings.ts')
 const snapshots = load('utils/pdfExport.ts')
 const previews = load('utils/pdfPreview.ts')
 const { PDF_CATALOGUES, defaultShownFields, alwaysShownKeys } = catalogues
-const { PDF_PRINT_SETTING_KINDS, isPdfPrintSettingKind, resolvePdfPrintSetting, validatePdfShownFields, samePdfShownFields } = logic
+const { PDF_PRINT_SETTING_KINDS, resolvePdfPrintSetting, validatePdfShownFields, samePdfShownFields } = logic
 const system = kind => ({ doc_kind: kind, shown_fields: null, revision: 0, catalogue_version: 1, source: 'system', updated_by_name: '', updated_at: null })
 const company = (kind, fields, revision = 1) => ({ ...system(kind), source: 'company', shown_fields: fields, revision })
-const minimal = kind => [...alwaysShownKeys(PDF_CATALOGUES[kind]), 'items.product_name']
+const primaryField = kind => {
+  const cat = PDF_CATALOGUES[kind]
+  const pool = [...cat.itemFields, ...cat.orderFields]
+  const pick = pool.find(field => !field.alwaysShow && field.key !== 'order.expected_arrival_date' && field.key !== 'items.length_text')
+  return pick.key
+}
+const secondaryField = kind => {
+  const cat = PDF_CATALOGUES[kind]
+  const first = primaryField(kind)
+  const pool = [...cat.itemFields, ...cat.orderFields]
+  const pick = pool.find(field => !field.alwaysShow && field.key !== first)
+  return pick.key
+}
+const minimal = kind => [...alwaysShownKeys(PDF_CATALOGUES[kind]), primaryField(kind)]
 
-test('三类单据未设置公司默认时严格沿用现有内置默认', () => {
+test('十一类订单与财务单据均纳入统一打印设置，未设置公司默认时严格沿用内置默认', () => {
+  assert.deepEqual([...PDF_PRINT_SETTING_KINDS].sort(), Object.keys(PDF_CATALOGUES).sort())
+  assert.equal(PDF_PRINT_SETTING_KINDS.length, 11)
   for (const kind of PDF_PRINT_SETTING_KINDS) {
     assert.deepEqual(resolvePdfPrintSetting(PDF_CATALOGUES[kind], system(kind)), defaultShownFields(PDF_CATALOGUES[kind]))
   }
 })
 
-test('公司默认按对应类型独立解析，读取结果不共享可修改的数组', () => {
+test('公司默认按对应类型独立解析（含三类订单与八类财务），读取结果不共享可修改的数组', () => {
   for (const kind of PDF_PRINT_SETTING_KINDS) {
     const setting = company(kind, minimal(kind))
     const shown = resolvePdfPrintSetting(PDF_CATALOGUES[kind], setting)
     assert.deepEqual(shown, minimal(kind))
-    shown.push('items.qty')
-    assert.equal(setting.shown_fields.includes('items.qty'), false)
+    const extra = secondaryField(kind)
+    shown.push(extra)
+    assert.equal(setting.shown_fields.includes(extra), false)
   }
 })
 
@@ -77,9 +93,8 @@ function wrapper(fetch, storage = { getItem: () => 'session-a' }, kind = 'purcha
   const props = reactive({ modelValue: true, kind, billId: 'p1', billNo: 'PO1' })
   const state = scope.run(() => component('components/PdfExportDialog.vue', {
     ref, computed, watch, onBeforeUnmount: () => {}, onDeactivated: () => {}, defineProps: () => props, defineEmits: () => () => {}, defineExpose: () => {},
-    defaultShownFields: catalogues.defaultShownFields,
     getPdfCatalogue: catalogues.getPdfCatalogue, shownToHidden: catalogues.shownToHidden,
-    getEffectivePdfPrintSetting: fetch, isPdfPrintSettingKind, resolvePdfPrintSetting, validatePdfShownFields,
+    getEffectivePdfPrintSetting: fetch, resolvePdfPrintSetting, validatePdfShownFields,
     buildPdfExportSnapshot: snapshots.buildPdfExportSnapshot,
     localStorage: storage, showErrorDialog: () => {},
   }, ['initialShownFields', 'defaultsLoading', 'defaultsError', 'ready']))
@@ -104,6 +119,19 @@ test('公司默认读取完成前不初始化编辑区或首次预览，失败�
   assert.equal(failed.ready.value, false)
   assert.equal(failed.defaultsError.value, '读取失败')
   failed.stop()
+})
+
+test('财务类单据与订单单据统一读取公司默认配置，再初始化共享编辑区', async () => {
+  const requested = []
+  const state = wrapper(async kind => {
+    requested.push(kind)
+    return { data: company(kind, minimal(kind)) }
+  }, undefined, 'collectionReceipt')
+  await nextTick(); await nextTick()
+  assert.deepEqual(requested, ['collectionReceipt'])
+  assert.equal(state.ready.value, true)
+  assert.deepEqual(state.initialShownFields.value, minimal('collectionReceipt'))
+  state.stop()
 })
 
 test('切换账号后迟到的公司默认配置不会进入预览', async () => {
@@ -152,26 +180,15 @@ function editor(kind, configurationMode = false, dependencies = {}) {
   return { ...state, props, requests, stop: () => scope.stop() }
 }
 
-test('财务类单据不请求三类公司默认接口，直接使用内置默认字段并立即就绪', async () => {
-  let calls = 0
-  const state = wrapper(async () => { calls++; return { data: system('purchase') } }, undefined, 'collectionReceipt')
-  await nextTick()
-  assert.equal(calls, 0)
-  assert.equal(state.defaultsLoading.value, false)
-  assert.equal(state.defaultsError.value, '')
-  assert.equal(state.ready.value, true)
-  assert.deepEqual(state.initialShownFields.value, defaultShownFields(PDF_CATALOGUES.collectionReceipt))
-  state.stop()
-})
-
-test('共享编辑区三类首次预览直接使用公司字段，临时改勾不改写默认值', async () => {
+test('共享编辑区十一类首次预览直接使用公司字段，临时改勾不改写默认值', async () => {
   for (const kind of PDF_PRINT_SETTING_KINDS) {
     const state = editor(kind)
+    const extra = secondaryField(kind)
     assert.deepEqual(state.requests[0].hideFields, catalogues.shownToHidden(PDF_CATALOGUES[kind], minimal(kind)))
-    state.toggleField('items.qty', true)
+    state.toggleField(extra, true)
     await nextTick()
-    assert.ok(state.shownFields.value.includes('items.qty'))
-    assert.equal(state.props.initialShownFields.includes('items.qty'), false)
+    assert.ok(state.shownFields.value.includes(extra))
+    assert.equal(state.props.initialShownFields.includes(extra), false)
     state.resetAll()
     assert.deepEqual(state.shownFields.value, minimal(kind))
     state.stop()
@@ -191,7 +208,7 @@ test('离开预览后异步完成的旧 PDF 转换被丢弃，不能覆盖新的
   state.stop()
 })
 
-test('设置页更换预览单据不丢失未保存的勾选，打印弹窗换单仍按默认初始化', async () => {
+test('设置页更换预览标识不丢失未保存的勾选，打印弹窗换单仍按默认初始化', async () => {
   for (const mode of [true, false]) {
     const state = editor('purchase', mode)
     state.toggleField('items.qty', true)
@@ -203,105 +220,43 @@ test('设置页更换预览单据不丢失未保存的勾选，打印弹窗换�
   }
 })
 
-test('设置页与打印入口读取同一目录，菜单和权限登记包含独立管理入口', () => {
+test('设置页使用本地仿真模板预览，不读取真实业务单据，且保留共享编辑区与权限登记', () => {
   const page = readFileSync(new URL('views/system/PdfPrintSettings.vue', root), 'utf8')
   const dialog = readFileSync(new URL('components/PdfExportDialog.vue', root), 'utf8')
   assert.match(page, /<PdfExportEditor/)
   assert.match(dialog, /<PdfExportEditor/)
   assert.match(page, /expected_revision: settings\[kind\]!.revision/)
+  assert.match(page, /previewPdfPrintSettingTemplate/)
+  assert.doesNotMatch(page, /pdfPreviewSamples|PdfSampleSelectDialog|printPurchaseOrderPdf|printSalesOrderPdf|printCollectionReceiptPdf/)
   assert.match(readFileSync(new URL('layout/MainLayout.vue', root), 'utf8'), /\/system\/pdf-print-settings/)
   assert.match(readFileSync(new URL('config/menuPermissionMap.ts', root), 'utf8'), /'打印设置': 'menu_employee'/)
   assert.match(page, /onBeforeRouteLeave/)
 })
 
-function automaticSampleHarness(fetch, allowed = true) {
-  const source = parse(readFileSync(new URL('views/system/PdfPrintSettings.vue', root), 'utf8')).descriptor.scriptSetup.content
-  const ast = ts.createSourceFile('settings.ts', source, ts.ScriptTarget.Latest, true)
-  const names = ['ensureDefaultSample', 'cancelSampleLoads']
-  const functions = ast.statements.filter(node => ts.isFunctionDeclaration(node) && names.includes(node.name.text)).map(node => node.getText(ast)).join('\n')
-  const samples = {}, sampleLoads = {}, sampleErrors = {}
-  let token = 'session-a'
-  const dependencies = {
-    samples, sampleLoads, sampleErrors, kinds: [...PDF_PRINT_SETTING_KINDS],
-    settings: Object.fromEntries(PDF_PRINT_SETTING_KINDS.map(kind => [kind, system(kind)])),
-    permission: { hasUrlPerm: () => allowed }, PDF_PRINT_ENDPOINTS: logic.PDF_PRINT_ENDPOINTS,
-    listEndpoints: { purchase: 'purchase-list', sales: 'sales-list', customerOrder: 'customer-list' },
-    getFirstPdfPreviewSample: fetch, localStorage: { getItem: () => token },
-  }
-  const js = ts.transpileModule('let sampleGeneration = 0;\n' + functions, { compilerOptions: { target: ts.ScriptTarget.ES2022 } }).outputText
-  const actions = new Function(...Object.keys(dependencies), js + '\nreturn { ensureDefaultSample, cancelSampleLoads }')(...Object.values(dependencies))
-  return { ...actions, samples, sampleLoads, sampleErrors, setToken: value => { token = value } }
-}
-
-test('打印设置自动选择每类第一张单据，已有手动选择时不重新替换', async () => {
-  const calls = []
-  const state = automaticSampleHarness(async kind => { calls.push(kind); return { id: kind + '-first', no: 'NO1', partyName: '示例' } })
-  for (const kind of PDF_PRINT_SETTING_KINDS) {
-    await state.ensureDefaultSample(kind)
-    assert.equal(state.samples[kind].id, kind + '-first')
-    await state.ensureDefaultSample(kind)
-  }
-  assert.deepEqual(calls, [...PDF_PRINT_SETTING_KINDS])
-})
-
-test('第一张单据请求未完成时手动更换，不会被迟到的默认结果覆盖', async () => {
-  let resolve
-  const state = automaticSampleHarness(() => new Promise(done => { resolve = done }))
-  const pending = state.ensureDefaultSample('purchase')
-  state.samples.purchase = { id: 'manual', no: 'PO-MANUAL' }
-  resolve({ id: 'first', no: 'PO-FIRST' })
-  await pending
-  assert.equal(state.samples.purchase.id, 'manual')
-  assert.equal(state.sampleLoads.purchase, false)
-})
-
-test('无单据、无权限和读取失败不阻断字段设置，离开或切换账号会丢弃旧结果', async () => {
-  const empty = automaticSampleHarness(async () => null)
-  await empty.ensureDefaultSample('purchase')
-  assert.equal(empty.samples.purchase, undefined)
-  assert.equal(empty.sampleLoads.purchase, false)
-  assert.equal(empty.sampleErrors.purchase, '')
-  let requests = 0
-  const forbidden = automaticSampleHarness(async () => { requests++; return null }, false)
-  await forbidden.ensureDefaultSample('purchase')
-  assert.equal(requests, 0)
-  const failed = automaticSampleHarness(async () => { throw new Error('查询失败') })
-  await failed.ensureDefaultSample('purchase')
-  assert.match(failed.sampleErrors.purchase, /字段设置仍可保存/)
-  for (const cancel of [state => state.cancelSampleLoads(), state => state.setToken('session-b')]) {
-    let resolve
-    const state = automaticSampleHarness(() => new Promise(done => { resolve = done }))
-    const pending = state.ensureDefaultSample('sales')
-    cancel(state)
-    resolve({ id: 'stale', no: 'SO-OLD' })
-    await pending
-    assert.equal(state.samples.sales, undefined)
-  }
-})
-
-test('自动示例请求第一页一条记录，并与手动选择器使用相同的三类字段映射', async () => {
-  const source = readFileSync(new URL('api/modules/pdfPreviewSamples.ts', root), 'utf8')
+test('模板预览接口携带 doc_kind 与隐藏选项走仿真预览端点', async () => {
+  const source = readFileSync(new URL('api/modules/pdfPrintSettings.ts', root), 'utf8')
   const js = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText
-  const exports = {}, requests = []
-  function response(kind, params) {
-    requests.push({ kind, params })
-    return Promise.resolve({ data: {
-      purchase_order: [{ purchase_order_id: 'p1', order_no: 'PO1', supplier_name: '供应商' }],
-      sales_orders: [{ sales_order_id: 's1', sales_order_no: 'SO1', customer_name: '客户甲' }],
-      customer_orders: [{ customer_order_id: 'c1', order_no: 'CO1', customer_name: '客户乙' }], total: 1,
-    } })
-  }
+  const exports = {}, calls = []
   new Function('exports', 'require', js)(exports, name => {
-    if (name === './purchase') return { getPurchaseOrderList: params => response('purchase', params) }
-    if (name === './sales') return { getSalesOrderListV2: params => response('sales', params) }
-    if (name === './customerOrder') return { getCustomerOrderList: params => response('customerOrder', params) }
-    if (name === '@/utils/data') return {}
+    if (name === '@/utils/request') return { get: () => {}, post: () => {} }
+    if (name === '@/api/modules/documentPdf') return {
+      requestDocumentPdf: (path, idParam, id, options) => {
+        calls.push({ path, idParam, id, options })
+        return Promise.resolve(new Blob(['%PDF']))
+      },
+    }
     throw new Error(name)
   })
-  for (const [kind, id, no] of [['purchase', 'p1', 'PO1'], ['sales', 's1', 'SO1'], ['customerOrder', 'c1', 'CO1']]) {
-    const sample = await exports.getFirstPdfPreviewSample(kind)
-    assert.equal(sample.id, id)
-    assert.equal(sample.no, no)
+  for (const kind of PDF_PRINT_SETTING_KINDS) {
+    await exports.previewPdfPrintSettingTemplate(kind, { hide_fields: ['order.remark'], hide_sections: [], page_orientation: 'portrait' })
   }
-  for (const request of requests) assert.deepEqual(request.params, { page: 1, page_size: 1, sort_by: 'created_at', sort_order: 'DESC' })
+  assert.equal(calls.length, 11)
+  for (const [index, kind] of PDF_PRINT_SETTING_KINDS.entries()) {
+    assert.deepEqual(calls[index], {
+      path: '/api/v1/tenant-pdf-print-settings/preview',
+      idParam: 'doc_kind',
+      id: kind,
+      options: { hide_fields: ['order.remark'], hide_sections: [], page_orientation: 'portrait' },
+    })
+  }
 })

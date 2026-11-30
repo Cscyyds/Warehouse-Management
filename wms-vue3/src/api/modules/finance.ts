@@ -410,8 +410,8 @@ export function deletePrepaymentOrderFiles(
 }
 
 // --- 接口E6：预付款单列表（GET） ---
-export function getPrepaymentOrderList(params: PrepaymentOrderQueryParams): Promise<ApiResponse<PrepaymentOrderListResponse>> {
-  return get<PrepaymentOrderListResponse>('/api/v1/tenant-finance/prepayment-orders/list', params as unknown as Record<string, unknown>)
+export function getPrepaymentOrderList(params: PrepaymentOrderQueryParams, config?: RequestConfig): Promise<ApiResponse<PrepaymentOrderListResponse>> {
+  return get<PrepaymentOrderListResponse>('/api/v1/tenant-finance/prepayment-orders/list', params as unknown as Record<string, unknown>, config)
 }
 
 // --- 接口E7：预付款单详情（GET，返回裸对象含 items + 图片/附件） ---
@@ -420,8 +420,8 @@ export function getPrepaymentOrderDetail(prepaymentOrderId: string): Promise<Api
 }
 
 // --- 接口E8：搜索预付款单（GET，search_field/search_value 为 JSON 字符串） ---
-export function searchPrepaymentOrders(params: PrepaymentOrderSearchParams): Promise<ApiResponse<PrepaymentOrderListResponse>> {
-  return get<PrepaymentOrderListResponse>('/api/v1/tenant-finance/prepayment-orders/search', params as unknown as Record<string, unknown>)
+export function searchPrepaymentOrders(params: PrepaymentOrderSearchParams, config?: RequestConfig): Promise<ApiResponse<PrepaymentOrderListResponse>> {
+  return get<PrepaymentOrderListResponse>('/api/v1/tenant-finance/prepayment-orders/search', params as unknown as Record<string, unknown>, config)
 }
 
 // --- 接口E9：新增预付款明细（multipart/form-data，items 为 JSON 字符串） ---
@@ -621,8 +621,8 @@ export function deletePaymentOrder(paymentOrderId: string): Promise<ApiResponse<
 }
 
 // --- 接口C4：付款单列表（GET） ---
-export function getPaymentOrderList(params: PaymentOrderQueryParams): Promise<ApiResponse<PaymentOrderListResponse>> {
-  return get<PaymentOrderListResponse>('/api/v1/tenant-finance/payment-orders/list', params as unknown as Record<string, unknown>)
+export function getPaymentOrderList(params: PaymentOrderQueryParams, config?: RequestConfig): Promise<ApiResponse<PaymentOrderListResponse>> {
+  return get<PaymentOrderListResponse>('/api/v1/tenant-finance/payment-orders/list', params as unknown as Record<string, unknown>, config)
 }
 
 // --- 接口C5：付款单详情（GET） ---
@@ -631,8 +631,8 @@ export function getPaymentOrderDetail(paymentOrderId: string): Promise<ApiRespon
 }
 
 // --- 接口C6：搜索付款单（GET） ---
-export function searchPaymentOrders(params: PaymentOrderSearchParams): Promise<ApiResponse<PaymentOrderListResponse>> {
-  return get<PaymentOrderListResponse>('/api/v1/tenant-finance/payment-orders/search', params as unknown as Record<string, unknown>)
+export function searchPaymentOrders(params: PaymentOrderSearchParams, config?: RequestConfig): Promise<ApiResponse<PaymentOrderListResponse>> {
+  return get<PaymentOrderListResponse>('/api/v1/tenant-finance/payment-orders/search', params as unknown as Record<string, unknown>, config)
 }
 
 // --- 接口C7：作废付款单（不可恢复） ---
@@ -928,8 +928,8 @@ export function deleteMonthlyPaymentOrder(monthlyPaymentId: string): Promise<Api
 }
 
 // --- 接口D4：月结付款单列表（GET） ---
-export function getMonthlyPaymentOrderList(params: MonthlyPaymentOrderQueryParams): Promise<ApiResponse<MonthlyPaymentOrderListResponse>> {
-  return get<MonthlyPaymentOrderListResponse>('/api/v1/tenant-finance/monthly-payment-orders/list', params as unknown as Record<string, unknown>)
+export function getMonthlyPaymentOrderList(params: MonthlyPaymentOrderQueryParams, config?: RequestConfig): Promise<ApiResponse<MonthlyPaymentOrderListResponse>> {
+  return get<MonthlyPaymentOrderListResponse>('/api/v1/tenant-finance/monthly-payment-orders/list', params as unknown as Record<string, unknown>, config)
 }
 
 // --- 接口D5：月结付款单详情（GET） ---
@@ -938,8 +938,8 @@ export function getMonthlyPaymentOrderDetail(monthlyPaymentId: string): Promise<
 }
 
 // --- 接口D6：搜索月结付款单（GET） ---
-export function searchMonthlyPaymentOrders(params: MonthlyPaymentOrderSearchParams): Promise<ApiResponse<MonthlyPaymentOrderListResponse>> {
-  return get<MonthlyPaymentOrderListResponse>('/api/v1/tenant-finance/monthly-payment-orders/search', params as unknown as Record<string, unknown>)
+export function searchMonthlyPaymentOrders(params: MonthlyPaymentOrderSearchParams, config?: RequestConfig): Promise<ApiResponse<MonthlyPaymentOrderListResponse>> {
+  return get<MonthlyPaymentOrderListResponse>('/api/v1/tenant-finance/monthly-payment-orders/search', params as unknown as Record<string, unknown>, config)
 }
 
 // --- 接口D7：作废月结付款单（不可恢复） ---
@@ -1137,8 +1137,8 @@ export function voidOtherReceipt(id: string): Promise<ApiResponse<{ other_receip
 }
 
 // --- 接口F5：其他收款单列表 ---
-export function getOtherReceiptList(params: OtherReceiptQueryParams = {}): Promise<ApiResponse<OtherReceiptListResponse>> {
-  return get<OtherReceiptListResponse>('/api/v1/tenant-finance/other-receipts/list', params as unknown as Record<string, unknown>)
+export function getOtherReceiptList(params: OtherReceiptQueryParams = {}, config?: RequestConfig): Promise<ApiResponse<OtherReceiptListResponse>> {
+  return get<OtherReceiptListResponse>('/api/v1/tenant-finance/other-receipts/list', params as unknown as Record<string, unknown>, config)
 }
 
 // --- 接口F6：其他收款单详情 ---
@@ -1147,8 +1147,8 @@ export function getOtherReceiptDetail(id: string): Promise<ApiResponse<OtherRece
 }
 
 // --- 接口F7：搜索其他收款单 ---
-export function searchOtherReceipts(params: OtherReceiptSearchParams): Promise<ApiResponse<OtherReceiptListResponse>> {
-  return get<OtherReceiptListResponse>('/api/v1/tenant-finance/other-receipts/search', params as unknown as Record<string, unknown>)
+export function searchOtherReceipts(params: OtherReceiptSearchParams, config?: RequestConfig): Promise<ApiResponse<OtherReceiptListResponse>> {
+  return get<OtherReceiptListResponse>('/api/v1/tenant-finance/other-receipts/search', params as unknown as Record<string, unknown>, config)
 }
 
 // --- 接口F8：删除其他收款单文件 ---
@@ -1352,8 +1352,8 @@ export function getCollectionReceiptList(params: {
   end_date?: string
   customer_id?: string
   sales_order_id?: string
-} = {}): Promise<ApiResponse<CollectionReceiptListResponse>> {
-  return get<CollectionReceiptListResponse>('/api/v1/tenant-finance/collection-receipts/list', params as unknown as Record<string, unknown>)
+} = {}, config?: RequestConfig): Promise<ApiResponse<CollectionReceiptListResponse>> {
+  return get<CollectionReceiptListResponse>('/api/v1/tenant-finance/collection-receipts/list', params as unknown as Record<string, unknown>, config)
 }
 
 /** 收款单详情（B7）
@@ -1373,8 +1373,8 @@ export function searchCollectionReceipts(params: {
   page_size?: number
   sort_by?: string
   sort_order?: string
-}): Promise<ApiResponse<CollectionReceiptListResponse>> {
-  return get<CollectionReceiptListResponse>('/api/v1/tenant-finance/collection-receipts/search', params as unknown as Record<string, unknown>)
+}, config?: RequestConfig): Promise<ApiResponse<CollectionReceiptListResponse>> {
+  return get<CollectionReceiptListResponse>('/api/v1/tenant-finance/collection-receipts/search', params as unknown as Record<string, unknown>, config)
 }
 
 // ==================== 月结客户收款单（DR1-DR14） ====================
@@ -1494,8 +1494,8 @@ export function getMonthlyReceiptOrderList(params: {
   start_date?: string
   end_date?: string
   customer_id?: string
-} = {}): Promise<ApiResponse<MonthlyReceiptListResponse>> {
-  return get<MonthlyReceiptListResponse>(`${MR_BASE}/list`, params as unknown as Record<string, unknown>)
+} = {}, config?: RequestConfig): Promise<ApiResponse<MonthlyReceiptListResponse>> {
+  return get<MonthlyReceiptListResponse>(`${MR_BASE}/list`, params as unknown as Record<string, unknown>, config)
 }
 
 /** DR5: 月结收款单详情 */
@@ -1511,8 +1511,8 @@ export function searchMonthlyReceiptOrders(params: {
   page_size?: number
   sort_by?: string
   sort_order?: string
-}): Promise<ApiResponse<MonthlyReceiptListResponse>> {
-  return get<MonthlyReceiptListResponse>(`${MR_BASE}/search`, params as unknown as Record<string, unknown>)
+}, config?: RequestConfig): Promise<ApiResponse<MonthlyReceiptListResponse>> {
+  return get<MonthlyReceiptListResponse>(`${MR_BASE}/search`, params as unknown as Record<string, unknown>, config)
 }
 
 /** DR7: 作废月结收款单 */
@@ -1670,8 +1670,8 @@ export function getPrecollectionOrderList(params: {
   start_date?: string
   end_date?: string
   customer_id?: string
-} = {}): Promise<ApiResponse<PrecollectionOrderListResponse>> {
-  return get<PrecollectionOrderListResponse>(`${PC_BASE}/list`, params as unknown as Record<string, unknown>)
+} = {}, config?: RequestConfig): Promise<ApiResponse<PrecollectionOrderListResponse>> {
+  return get<PrecollectionOrderListResponse>(`${PC_BASE}/list`, params as unknown as Record<string, unknown>, config)
 }
 
 /** PC6: 预收款单详情 */
@@ -1687,8 +1687,8 @@ export function searchPrecollectionOrders(params: {
   page_size?: number
   sort_by?: string
   sort_order?: string
-}): Promise<ApiResponse<PrecollectionOrderListResponse>> {
-  return get<PrecollectionOrderListResponse>(`${PC_BASE}/search`, params as unknown as Record<string, unknown>)
+}, config?: RequestConfig): Promise<ApiResponse<PrecollectionOrderListResponse>> {
+  return get<PrecollectionOrderListResponse>(`${PC_BASE}/search`, params as unknown as Record<string, unknown>, config)
 }
 
 /** PC8: 作废预收款单（回滚预付款余额） */
@@ -1841,8 +1841,8 @@ export function deleteOtherPayment(id: string): Promise<ApiResponse<{ other_paym
 }
 
 /** OP4: 其他付款单列表 */
-export function getOtherPaymentList(params: OtherPaymentQueryParams = {}): Promise<ApiResponse<OtherPaymentListResponse>> {
-  return get<OtherPaymentListResponse>(`${OP_BASE}/list`, params as unknown as Record<string, unknown>)
+export function getOtherPaymentList(params: OtherPaymentQueryParams = {}, config?: RequestConfig): Promise<ApiResponse<OtherPaymentListResponse>> {
+  return get<OtherPaymentListResponse>(`${OP_BASE}/list`, params as unknown as Record<string, unknown>, config)
 }
 
 /** OP5: 其他付款单详情 */
@@ -1851,8 +1851,8 @@ export function getOtherPaymentDetail(id: string): Promise<ApiResponse<OtherPaym
 }
 
 /** OP6: 搜索其他付款单 */
-export function searchOtherPayments(params: OtherPaymentSearchParams): Promise<ApiResponse<OtherPaymentListResponse>> {
-  return get<OtherPaymentListResponse>(`${OP_BASE}/search`, params as unknown as Record<string, unknown>)
+export function searchOtherPayments(params: OtherPaymentSearchParams, config?: RequestConfig): Promise<ApiResponse<OtherPaymentListResponse>> {
+  return get<OtherPaymentListResponse>(`${OP_BASE}/search`, params as unknown as Record<string, unknown>, config)
 }
 
 /** OP7: 删除其他付款单文件 */

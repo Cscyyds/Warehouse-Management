@@ -32,9 +32,9 @@
 
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onDeactivated, ref, watch } from 'vue'
-import { defaultShownFields, getPdfCatalogue, shownToHidden, type PdfDocKind } from '@/config/pdfExportOptions'
+import { getPdfCatalogue, shownToHidden, type PdfDocKind } from '@/config/pdfExportOptions'
 import { getEffectivePdfPrintSetting } from '@/api/modules/pdfPrintSettings'
-import { isPdfPrintSettingKind, resolvePdfPrintSetting, validatePdfShownFields } from '@/utils/pdfPrintSettings'
+import { resolvePdfPrintSetting, validatePdfShownFields } from '@/utils/pdfPrintSettings'
 import { buildPdfExportSnapshot, type PdfExportSnapshot } from '@/utils/pdfExport'
 import type { PdfPreviewRequest } from '@/utils/pdfPreview'
 import { showErrorDialog } from '@/utils/errorFeedback'
@@ -64,16 +64,11 @@ let loadSequence = 0
 async function loadDefaults() {
   if (!props.modelValue || !catalogue.value) return
   const sequence = ++loadSequence
+  const session = localStorage.getItem('token')
   const kind = props.kind
+  defaultsLoading.value = true
   defaultsError.value = ''
   initialShownFields.value = null
-  if (!isPdfPrintSettingKind(kind)) {
-    defaultsLoading.value = false
-    initialShownFields.value = defaultShownFields(catalogue.value)
-    return
-  }
-  const session = localStorage.getItem('token')
-  defaultsLoading.value = true
   try {
     const response = await getEffectivePdfPrintSetting(kind)
     if (sequence !== loadSequence || !props.modelValue) return
