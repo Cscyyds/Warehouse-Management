@@ -95,7 +95,7 @@
       <el-button v-if="canWrite && scene.showAudit" v-perm="scene.permEndpoints?.audit" :disabled="selectedRows.length === 0" @click="handleBatchAudit('已审核')">
         <el-icon><Check /></el-icon>审核
       </el-button>
-      <el-button v-if="canWrite && scene.showAudit" v-perm="scene.permEndpoints?.audit" :disabled="selectedRows.length === 0" @click="handleBatchAudit('未审核')">
+      <el-button v-if="canWrite && scene.showAudit" v-perm="scene.permEndpoints?.unaudit || scene.permEndpoints?.audit" :disabled="selectedRows.length === 0" @click="handleBatchAudit('未审核')">
         <el-icon><Back /></el-icon>反审核
       </el-button>
       <el-button v-if="canWrite && scene.showPurchaseStatus" v-perm="scene.permEndpoints?.purchaseStatus" :disabled="selectedRows.length === 0" @click="handleBatchConfirmPurchaseStatus">
@@ -285,6 +285,7 @@ import { importPurchaseOrders, importSuppliers } from '@/api'
 import { effectivePageSize } from '@/api/utils/fetchAllPages'
 import {
   auditPurchaseOrder,
+  unauditPurchaseOrder,
   auditPurchaseReturn,
   unauditPurchaseReturn,
   previewPurchaseOrderAudit,
@@ -386,6 +387,7 @@ interface SceneConfig {
     update?: string
     delete?: string
     audit?: string
+    unaudit?: string
     import?: string
     purchaseStatus?: string
     sendWarehouse?: string
@@ -653,6 +655,7 @@ const scenes: Record<string, SceneConfig> = {
       update: 'POST /api/v1/tenant-purchase-orders/update',
       delete: 'POST /api/v1/tenant-purchase-orders/delete',
       audit: 'POST /api/v1/tenant-purchase-orders/audit',
+      unaudit: 'POST /api/v1/tenant-purchase-orders/unaudit',
       printPdf: 'GET /api/v1/tenant-purchase-orders/print/pdf',
       import: 'POST /api/v1/tenant-purchase-orders/import',
       purchaseStatus: 'POST /api/v1/tenant-purchase-orders/purchase-status/update',
@@ -1222,14 +1225,21 @@ async function handleBatchAudit(status: string) {
     return
   }
 
-  // 反审核：直接提交，无预览
+  // 反审核：批量中任一订单未审核通过时整批不提交；未知状态由后端校验。
   if (status !== '已审核') {
+    const invalidOrders = selectedRows.value
+      .filter((row) => row.is_audited !== undefined && row.is_audited !== null && row.is_audited !== '' && Number(row.is_audited) !== 1)
+      .map((row) => row.order_no || row[idField])
+    if (invalidOrders.length > 0) {
+      showErrorDialog(`以下采购订单当前不是已审核状态，无法反审核：${invalidOrders.join('、')}。请刷新后重新选择已审核订单。`)
+      return
+    }
     try {
-      await auditPurchaseOrder(ids, 2)
-      ElMessage.success(`${status}成功`)
+      await unauditPurchaseOrder(ids)
+      ElMessage.success('反审核成功')
       loadData()
     } catch {
-      showErrorDialog(`${status}失败`)
+      // 状态及资金校验错误由请求层展示后端提示。
     }
     return
   }

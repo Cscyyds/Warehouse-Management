@@ -17,10 +17,24 @@ export function isImportTaskFinished(task: Pick<ImportTask, 'status' | 'is_finis
 const maintenanceTypes = new Set(['PRODUCT_UPDATE', 'PRODUCT_SUPPLIER', 'PRODUCT_SALE_PRICE'])
 
 export function importResultStats(task: Pick<ImportTask, 'task_type' | 'status' | 'result_stats'>): Array<{ label: string; value: string }> {
-  if (task.status !== 'SUCCESS' || !maintenanceTypes.has(task.task_type) || !task.result_stats) return []
-  const labels = task.task_type === 'PRODUCT_UPDATE'
-    ? [['updated_count', '实际更新产品'], ['unchanged_count', '无变化产品']]
-    : [['created_count', '首次新增'], ['revived_count', task.task_type === 'PRODUCT_SUPPLIER' ? '恢复绑定' : '恢复定价'], ['updated_count', '实际更新'], ['unchanged_count', '无变化']]
+  if (task.status !== 'SUCCESS' || !task.result_stats) return []
+  let labels: Array<[string, string]>
+  switch (task.task_type) {
+    case 'PRODUCT_POSITION_BIND':
+      labels = [['created_count', '新建产品位置']]
+      break
+    case 'PLASTIC_BOX_POSITION_BIND':
+      labels = [['bound_count', '新绑定'], ['updated_count', '长度更新'], ['unchanged_count', '无变化'], ['inherited_count', '其中继承位置长度']]
+      break
+    case 'PRODUCT_UPDATE':
+      labels = [['updated_count', '实际更新产品'], ['unchanged_count', '无变化产品']]
+      break
+    case 'PRODUCT_SUPPLIER':
+    case 'PRODUCT_SALE_PRICE':
+      labels = [['created_count', '首次新增'], ['revived_count', task.task_type === 'PRODUCT_SUPPLIER' ? '恢复绑定' : '恢复定价'], ['updated_count', '实际更新'], ['unchanged_count', '无变化']]
+      break
+    default: return []
+  }
   const stats = task.result_stats as Record<string, unknown>
   return labels.flatMap(([key, label]) => {
     const value = stats[key]
@@ -32,6 +46,10 @@ export function importResultStats(task: Pick<ImportTask, 'task_type' | 'status' 
 
 export function importSuccessText(task: ImportTask): string {
   const stats = importResultStats(task)
+  if (task.task_type === 'WAREHOUSE') return `已创建 ${task.success_count} 个仓库`
+  if (task.task_type === 'LOCATION') return `已创建 ${task.success_count} 个货位`
+  if (task.task_type === 'PRODUCT_POSITION_BIND') return stats.length ? `已新建 ${stats[0].value} 个产品位置` : `已新建 ${task.success_count} 个产品位置`
+  if (task.task_type === 'PLASTIC_BOX_POSITION_BIND') return stats.length ? stats.map(item => `${item.label} ${item.value}`).join('，') : `已处理 ${task.success_count} 行；此任务未提供分类统计`
   if (task.task_type === 'PRODUCT_UPDATE' && stats.length === 2) {
     return `实际更新 ${stats[0].value} 个产品，无变化跳过 ${stats[1].value} 个产品`
   }

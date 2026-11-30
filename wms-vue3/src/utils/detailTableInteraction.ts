@@ -25,13 +25,14 @@ export function focusFirstDetailEditor(table: Element | null | undefined, rowInd
 }
 export function focusDetailCell(table: Element | null | undefined, rowIndex: number, column: string | number, message?: string) {
   if (!table) return
+  table.dispatchEvent(new CustomEvent('detail-validation', { bubbles: true, detail: null }))
   table.querySelectorAll('.detail-cell-error').forEach(cell => { cell.classList.remove('detail-cell-error'); cell.querySelector('.detail-cell-error-message')?.remove() })
   const row = bodyRows(table)[rowIndex]
   const cell = typeof column === 'number' ? row?.cells[column] : Array.from(row?.cells || []).find(cell => cell.getAttribute('data-detail-column') === column || cell.classList.contains(`detail-col-${column}`))
   if (!cell) return
   if (message) {
     cell.classList.add('detail-cell-error')
-    const hint = document.createElement('div'); hint.className = 'detail-cell-error-message'; hint.setAttribute('role', 'alert'); hint.textContent = message; cell.append(hint)
+    table.dispatchEvent(new CustomEvent('detail-validation', { bubbles: true, detail: { field: table.getAttribute('data-detail-field'), message } }))
   }
   cell.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'smooth' })
   editor(cell)?.focus({ preventScroll: true })
@@ -58,6 +59,7 @@ export function installDetailTableKeyboard() {
   document.addEventListener('input', event => {
     const target = event.target as Element | null
     const cell = target?.closest('.wms-detail-items .detail-cell-error')
+    if (cell) cell.dispatchEvent(new CustomEvent('detail-validation', { bubbles: true, detail: null }))
     cell?.classList.remove('detail-cell-error'); cell?.querySelector('.detail-cell-error-message')?.remove()
   })
 }

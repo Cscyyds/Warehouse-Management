@@ -1,5 +1,6 @@
 <template>
   <ListTemplate
+    class="organized-toolbar"
     title="塑料盒管理"
     v-model:page="pagination.page"
     v-model:page-size="pagination.pageSize"
@@ -21,10 +22,13 @@
       </el-form>
     </template>
     <template #actions>
-      <el-button v-perm="'POST /api/v1/tenant-plastic-boxes'" type="primary" @click="handleAdd"><el-icon><Plus /></el-icon>新增</el-button>
+      <WarehouseImportActions :types="['plastic-box-position-bind']" @success="loadData" />
       <el-button v-perm="'POST /api/v1/tenant-plastic-boxes/import'" @click="openImport('upload')"><el-icon><Upload /></el-icon>批量导入</el-button>
       <el-button v-perm="'GET /api/v1/import-tasks/plastic-box/list'" @click="openImport('records')">导入记录</el-button>
       <el-button :disabled="!selectedBoxes.length" @click="printOpen = true"><el-icon><Printer /></el-icon>塑料盒打印</el-button>
+    </template>
+    <template #actions-end>
+      <el-button v-perm="'POST /api/v1/tenant-plastic-boxes'" class="toolbar-create" type="primary" @click="handleAdd"><el-icon><Plus /></el-icon>新增</el-button>
     </template>
     <template #table>
       <el-table border :data="initialLoading ? skeletonRows : tableData" :class="{ 'table-skeleton': initialLoading }" stripe size="small" style="width:100%" row-class-name="table-row" @sort-change="handleSortChange" @selection-change="onSelectionChange">
@@ -92,6 +96,7 @@ import { getPlasticBoxList, searchPlasticBoxes, deletePlasticBox, importPlasticB
 import ListTemplate from '@/views/common/ListTemplate.vue'
 import { useTableSkeleton } from '@/composables/useTableSkeleton'
 import BatchImportDialog from '@/views/common/BatchImportDialog.vue'
+import WarehouseImportActions from '@/views/common/WarehouseImportActions.vue'
 import { useTableSort } from '@/composables/useTableSort'
 import { formatTableDate } from '@/utils/date'
 import { boxLengthDisplay, boxLengthEditValue } from '../../utils/plasticBoxLength'
@@ -207,6 +212,8 @@ onMounted(() => { loadData() })
 </script>
 
 <style scoped>
+:deep(.toolbar-row) { min-width: 0; max-width: 100%; }
+:deep(.toolbar-actions) { flex-wrap: wrap; justify-content: flex-end; }
 .cell-empty { color: var(--text-tertiary); }
 .bound-product-cell { display: flex; flex-direction: column; line-height: 1.35; }
 .bound-product-item-no { font-size: 12px; color: var(--text-secondary); }

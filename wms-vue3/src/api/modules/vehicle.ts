@@ -5,7 +5,7 @@
  * 说明：写操作均为 multipart/form-data（FormData），支持图片/附件上传
  */
 import { get, post, toMultipart } from '@/utils/request'
-import type { ApiResponse } from '@/utils/request'
+import type { ApiResponse, RequestConfig } from '@/utils/request'
 
 export interface VehicleItem {
   vehicle_id: string
@@ -48,8 +48,8 @@ export function getVehicleList(params: {
   page_size?: number
   keyword?: string
   status?: string
-}): Promise<ApiResponse<VehicleListResponse>> {
-  return get<VehicleListResponse>('/api/v1/tenant/vehicle/list', params as unknown as Record<string, unknown>)
+}, config?: RequestConfig): Promise<ApiResponse<VehicleListResponse>> {
+  return get<VehicleListResponse>('/api/v1/tenant/vehicle/list', params as unknown as Record<string, unknown>, config)
 }
 
 /** 查询车辆详情 */

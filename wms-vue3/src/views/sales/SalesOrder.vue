@@ -116,7 +116,7 @@
             <el-button v-perm="'POST /api/v1/tenant-sales-orders/update'" link type="primary" size="small" @click="handleEdit(row)">编辑</el-button>
             <el-button v-perm="'GET /api/v1/tenant-sales-orders/print/pdf'" :loading="printingId === row.sales_order_id" link type="primary" size="small" @click="handlePrintPdf(row)">打印</el-button>
             <el-button v-if="row.audit_status === 0" v-perm="'POST /api/v1/tenant-sales-orders/audit'" link type="success" size="small" @click="handleAudit(row, 1)">审核</el-button>
-            <el-button v-if="row.audit_status === 1" v-perm="'POST /api/v1/tenant-sales-orders/audit'" link type="warning" size="small" @click="handleAudit(row, 2)">反审核</el-button>
+            <el-button v-if="row.audit_status === 1" v-perm="'POST /api/v1/tenant-sales-orders/unaudit'" link type="warning" size="small" @click="handleAudit(row, 2)">反审核</el-button>
             <el-button v-if="row.audit_status === 0" v-perm="'POST /api/v1/tenant-sales-orders/delete'" link type="danger" size="small" @click="handleDelete(row)">删除</el-button>
             <el-dropdown v-if="row.warehouse_status >= 1" trigger="click" @command="(cmd: string) => handleRowCommand(cmd, row)">
               <el-button link type="primary" size="small" aria-label="更多操作"><el-icon :size="14"><MoreFilled /></el-icon></el-button>
@@ -194,7 +194,7 @@ import { ElMessage } from 'element-plus'
 import { Plus, Check, Van, Back, MoreFilled, Upload } from '@element-plus/icons-vue'
 import {
   getSalesOrderListV2, searchSalesOrdersV2, deleteSalesOrderV2,
-  auditSalesOrderV2, sendSalesOrderToWarehouseV2, warehouseReturnSalesOrderV2, cancelSendSalesOrderV2,
+  auditSalesOrderV2, unauditSalesOrderV2, sendSalesOrderToWarehouseV2, warehouseReturnSalesOrderV2, cancelSendSalesOrderV2,
   getSalesAuditPreview, printSalesOrderPdf, importSalesOrders,
   type SalesOrderListItemV2, type SalesAuditStatus, type SalesAuditPreview,
 } from '@/api'
@@ -445,7 +445,11 @@ async function handleAudit(row: SalesOrderListItemV2, targetStatus: SalesAuditSt
   const actionMap: Record<number, string> = { 2: '反审核', 0: '重置待审核', 3: '审核失败' }
   try {
     await confirmAction(`确认将订单「${row.sales_order_no}」设为${actionMap[targetStatus]}？`, '审核确认', { type: 'warning' })
-    await auditSalesOrderV2(row.sales_order_id, targetStatus)
+    if (targetStatus === 2) {
+      await unauditSalesOrderV2(row.sales_order_id)
+    } else {
+      await auditSalesOrderV2(row.sales_order_id, targetStatus)
+    }
     ElMessage.success(`${actionMap[targetStatus]}成功`)
     loadData()
   } catch {}

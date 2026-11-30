@@ -1,5 +1,6 @@
 <template>
   <ListTemplate
+    class="organized-toolbar"
     ref="listTemplateRef"
     title="产品资料"
     layout-key="product-info"
@@ -36,7 +37,7 @@
       </el-form>
     </template>
     <template #actions>
-      <el-button v-perm="'POST /api/v1/tenant-products/create'" type="primary" @click="handleAdd"><el-icon><Plus /></el-icon>新增</el-button>
+      <WarehouseImportActions :types="['product-position-bind']" @success="handleImportSuccess" />
       <el-button v-perm="'POST /api/v1/tenant-products/import'" @click="openImport('upload')"><el-icon><Upload /></el-icon>批量导入</el-button>
       <el-dropdown v-if="canBatchTools" trigger="click" @command="openRecord">
         <el-button>导入记录 ▾</el-button><template #dropdown><el-dropdown-menu>
@@ -61,6 +62,9 @@
           </el-dropdown-menu>
         </template>
       </el-dropdown>
+    </template>
+    <template #actions-end>
+      <el-button v-perm="'POST /api/v1/tenant-products/create'" class="toolbar-create" type="primary" @click="handleAdd"><el-icon><Plus /></el-icon>新增</el-button>
     </template>
     <template #table>
       <el-alert v-if="productFields.hiddenPaths.value.length" title="部分信息受角色权限限制，已隐藏" type="info" :closable="false" show-icon />
@@ -157,6 +161,7 @@ import { getProductList, searchProduct, getProductCategoryTree, importProducts, 
 import ListTemplate from '@/views/common/ListTemplate.vue'
 import { useTableSkeleton } from '@/composables/useTableSkeleton'
 import BatchImportDialog from '@/views/common/BatchImportDialog.vue'
+import WarehouseImportActions from '@/views/common/WarehouseImportActions.vue'
 import { useTableSort } from '@/composables/useTableSort'
 import ProductDeletePreviewDialog from './ProductDeletePreviewDialog.vue'
 import ProductRelationImportDialog from './ProductRelationImportDialog.vue'
@@ -541,6 +546,8 @@ onMounted(async () => {
 </script>
 
 <style scoped>
+:deep(.toolbar-row) { min-width: 0; max-width: 100%; }
+:deep(.toolbar-actions) { flex-wrap: wrap; justify-content: flex-end; }
 .selection-caption { color: var(--text-secondary); font-size: 12px; margin: 0 0 12px; }
 .cell-empty { color: var(--text-tertiary); }
 :deep(.el-table--small .el-table__cell) { padding: 8px 12px !important; }

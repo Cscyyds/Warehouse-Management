@@ -36,6 +36,36 @@ const FALLBACK_METHODS = ['POST', 'GET'] as const
  * 后端将权限 SQL 合入《菜单按钮功能权限初始化SQL.md》并重跑 gen:perm-url-map 后可移除本段。
  */
 export const ENDPOINT_PERM_OVERRIDES: Record<string, string[]> = {
+  // 2026-11-28 四类仓储批量任务：与后端 exact_api 登记一致，每类三个接口共用聚合码。
+  'POST /api/v1/tenant-warehouses/import': ['perm_wms_warehouse_import'],
+  'GET /api/v1/import-tasks/warehouse/list': ['perm_wms_warehouse_import'],
+  'GET /api/v1/import-tasks/warehouse/detail': ['perm_wms_warehouse_import'],
+  'POST /api/v1/tenant-locations/import': ['perm_wms_location_import'],
+  'GET /api/v1/import-tasks/location/list': ['perm_wms_location_import'],
+  'GET /api/v1/import-tasks/location/detail': ['perm_wms_location_import'],
+  'POST /api/v1/tenant-products/positions/import': ['perm_prod_position_import'],
+  'GET /api/v1/import-tasks/product-position-bind/list': ['perm_prod_position_import'],
+  'GET /api/v1/import-tasks/product-position-bind/detail': ['perm_prod_position_import'],
+  'POST /api/v1/tenant-plastic-boxes/positions/import': ['perm_wms_box_position_import'],
+  'GET /api/v1/import-tasks/plastic-box-position-bind/list': ['perm_wms_box_position_import'],
+  'GET /api/v1/import-tasks/plastic-box-position-bind/detail': ['perm_wms_box_position_import'],
+  'POST /api/v1/tenant-delivery-tasks/actions/attach-orders': ['perm_del_act_attach_orders'],
+  'POST /api/v1/tenant-delivery-tasks/actions/detach-order': ['perm_del_act_detach_order'],
+  'POST /api/v1/tenant-delivery-tasks/actions/confirm-load': ['perm_del_act_confirm_load'],
+  'POST /api/v1/tenant-delivery-tasks/actions/unconfirm-load': ['perm_del_act_unconfirm_load'],
+  'POST /api/v1/tenant-delivery-tasks/actions/refresh-source': ['perm_del_act_refresh_source'],
+  'POST /api/v1/tenant-delivery-tasks/actions/set-waybill': ['perm_del_act_set_waybill'],
+  'POST /api/v1/tenant-delivery-tasks/actions/start-loading': ['perm_del_act_start_loading'],
+  'POST /api/v1/tenant-delivery-tasks/actions/complete-loading': ['perm_del_act_complete_loading'],
+  'POST /api/v1/tenant-delivery-tasks/actions/reopen-loading': ['perm_del_act_reopen_loading'],
+  'POST /api/v1/tenant-delivery-tasks/actions/depart': ['perm_del_act_depart'],
+  'POST /api/v1/tenant-delivery-tasks/actions/finish': ['perm_del_act_finish'],
+  'POST /api/v1/tenant-delivery-tasks/actions/cancel': ['perm_del_act_cancel'],
+  'GET /api/v1/tenant-delivery-tasks/requests/status': ['perm_del_act_attach_orders', 'perm_del_act_detach_order', 'perm_del_act_confirm_load', 'perm_del_act_unconfirm_load', 'perm_del_act_refresh_source', 'perm_del_act_set_waybill', 'perm_del_act_start_loading', 'perm_del_act_complete_loading', 'perm_del_act_reopen_loading', 'perm_del_act_depart', 'perm_del_act_finish', 'perm_del_act_cancel'],
+  'POST /api/v1/tenant-delivery-tasks/cancel': ['perm_del_act_cancel'],
+  'GET /api/v1/amap/ip-location': ['perm_del_origin_query'],
+  'GET /api/v1/amap/input-tips': ['perm_del_origin_query'],
+  'GET /api/v1/amap/place-detail': ['perm_del_origin_query'],
   // effective 按 doc_kind 在后端复用对应 PDF 权限；不授予设置页管理权限。
   'GET /api/v1/tenant-pdf-print-settings/effective': ['perm_api_pur_print_order_pdf', 'perm_api_sales_print_order_pdf', 'perm_api_customer_order_print_pdf', 'perm_api_fin_collection_pdf', 'perm_api_fin_monthly_receipt_pdf', 'perm_api_fin_precollection_pdf', 'perm_api_fin_other_receipt_pdf', 'perm_api_fin_payment_pdf', 'perm_api_fin_monthly_payment_pdf', 'perm_api_fin_prepayment_pdf', 'perm_api_fin_other_payment_pdf'],
   'GET /api/v1/tenant-pdf-print-settings/list': ['perm_pdf_print_settings_view', 'perm_pdf_print_settings_manage'],
@@ -492,6 +522,12 @@ export function describeEndpoint(input: string): { apiIds: string[]; permNames: 
  * ⚠️ 本常量必须在 PERM_CN_NAME_BY_CODE 之前声明——后者是 IIFE，在模块求值时即读取本表。
  */
 export const PERM_CN_NAME_OVERRIDES: Record<string, string> = {
+  'perm_wms_warehouse_import': '仓库批量创建及任务查询',
+  'perm_wms_location_import': '货位批量创建及任务查询',
+  'perm_prod_position_import': '产品批量绑定位置及任务查询',
+  'perm_wms_box_position_import': '塑料盒批量绑定位置及任务查询',
+  'perm_pdf_print_settings_view': '查询公司打印设置',
+  'perm_pdf_print_settings_manage': '维护公司打印设置',
   // ── 认证（登录接口本身不该出现在权限树，此处仅为兜底显示；见 permissionTreeGrouping 过滤）──
   'perm_api_auth_user_login': '登录系统',
 
@@ -644,6 +680,8 @@ export const PERM_CN_NAME_BY_CODE: Record<string, string> = (() => {
 
 /** 权限叶子展示名：后端名已是中文（≠ 权限码）则优先，否则查 desc 映射/扫码枪字典，再回退原名 */
 export function resolvePermDisplayLabel(code: string, backendName?: unknown): string {
+  // 此两项已统一更名，兼容尚未刷新/迁移的旧后端中文名。
+  if (code === 'perm_pdf_print_settings_view' || code === 'perm_pdf_print_settings_manage') return PERM_CN_NAME_OVERRIDES[code]
   const raw = String(backendName ?? '').trim()
   if (raw && raw !== code) return raw
   return PERM_CN_NAME_BY_CODE[code] || SCANNER_NODE_CN_NAME_BY_ID[code] || raw || code

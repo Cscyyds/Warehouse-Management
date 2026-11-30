@@ -1,3 +1,4 @@
+import { hasSufficientPurchaseReturnDeduction } from '@/utils/purchaseReturnDeduction'
 import { isPurchasePrepayment, requiredPurchasePrepayment } from '@/utils/purchasePrepayment'
 import { confirmAction } from '@/utils/actionDialog'
 import { showErrorDialog } from '@/utils/errorFeedback'
@@ -46,14 +47,20 @@ import { boxLengthEditValue, boxLengthUpdate, isValidBoxLength } from '../utils/
   getBankAccountDetail, createBankAccount, updateBankAccount, deleteBankAccountImages, deleteBankAccountAttachments, getBankAccountList,
   getAccountSubjectTreeAll,
   getPrepaymentOrderDetail, createPrepaymentOrder, updatePrepaymentOrder, deletePrepaymentOrderFiles,
+  addPrepaymentOrderItems, updatePrepaymentOrderItem, deletePrepaymentOrderItem,
   getPaymentOrderDetail, createPaymentOrder, updatePaymentOrder, deletePaymentOrderFiles,
   addPaymentOrderItems, updatePaymentOrderItem, deletePaymentOrderItem,
   getMonthlyPaymentOrderDetail, createMonthlyPaymentOrder, updateMonthlyPaymentOrder, deleteMonthlyPaymentOrderFiles,
+  addMonthlyPaymentItems, updateMonthlyPaymentItem, deleteMonthlyPaymentItem,
+  addMonthlyPaymentReturnItems, updateMonthlyPaymentReturnItem, deleteMonthlyPaymentReturnItem,
   getOtherReceiptDetail, createOtherReceipt, updateOtherReceipt, deleteOtherReceiptFiles,
   getCollectionReceiptDetail, createCollectionReceipt, updateCollectionReceipt, deleteCollectionReceiptFiles,
   addCollectionReceiptItems, updateCollectionReceiptItem, deleteCollectionReceiptItem,
   getMonthlyReceiptOrderDetail, createMonthlyReceiptOrder, updateMonthlyReceiptOrder, deleteMonthlyReceiptOrderFiles,
+  addMonthlyReceiptItems, updateMonthlyReceiptItem, deleteMonthlyReceiptItem,
+  addMonthlyReceiptReturnItems, updateMonthlyReceiptReturnItem, deleteMonthlyReceiptReturnItem,
   getPrecollectionOrderDetail, createPrecollectionOrder, updatePrecollectionOrder, deletePrecollectionOrderFiles,
+  addPrecollectionItems, updatePrecollectionItem, deletePrecollectionItem,
   getOtherPaymentDetail, createOtherPayment, updateOtherPayment, deleteOtherPaymentFiles,
   getVehicleDetail, createVehicle, updateVehicle,
   getConsolidationSpotDetail, createConsolidationSpot, updateConsolidationSpot,
@@ -72,12 +79,14 @@ import {
   lineDiscountText,
   lineGrossText,
   linePayableText,
+  validateSupplierGiftBalance,
 } from '@/utils/purchaseOrderAmounts'
 import { ElMessage } from 'element-plus'
 import { usePermissionStore } from '@/stores/permission'
 import { useTradeModeStore } from '@/stores/tradeMode'
 import { expandRolePermissionIds } from '@/config/pagePermissionMap'
 import { getRolePermissionModeHint, groupRolePermissionTree } from '@/config/permissionTreeGrouping'
+import { normalizeSalesReturnProductStatus } from '@/utils/salesReturnProductStatus'
 
 export type FieldType = 'input' | 'textarea' | 'select' | 'radio' | 'tree-select' | 'tree' | 'date' | 'number' | 'section' | 'input-suffix' | 'dynamic-table' | 'embedded-table' | 'checkbox-group' | 'image-upload' | 'file-upload' | 'computed'
 
@@ -132,6 +141,13 @@ export interface FieldConfig {
    * ⚠️ 合成项的值就是当前表单值本身，选中/提交都不会改变数据。
    */
   fallbackLabelKey?: string
+  /**
+   * 编辑态下拉回显兜底（静态枚举版，配合 disabledInEdit 使用）：
+   * 当前值不在 options 中时（如已下线的历史类型），用该映射补一条展示项，
+   * 避免把内部编码（CUSTOMER_PAYMENT 等）直接显示给用户。
+   * 只影响编辑态回显，不改变新增态可选项与提交值。
+   */
+  valueLabels?: Record<string, string>
   onSuffixClick?: string
   columns?: { key: string; label: string; width?: number; type?: string; options?: { label: string; value: string | number }[]; treeData?: unknown[]; treeProps?: Record<string, string>; loadOptions?: () => Promise<{ label: string; value: string | number }[]>; dialogType?: string; labelKey?: string; dialogMultiple?: boolean; fillFields?: Record<string, string>; computed?: boolean; disabled?: boolean; hideInEdit?: boolean; compute?: (row: Record<string, any>) => number | string; onInput?: (row: Record<string, any>, ctx: any) => void; onChange?: (row: Record<string, any>, ctx: any) => void; /** 必填列：表头渲染红星（仅展示标记，行级校验在各场景 submitCreate/Update 中实现） */ required?: boolean; /** 输入框占位提示（type=input 列） */ placeholder?: string }[]
   tableData?: unknown[]
@@ -139,9 +155,16 @@ export interface FieldConfig {
   /** 点击新增按钮时直接打开弹窗选择，选完后自动加行 */
   addViaDialog?: boolean
   /** addViaDialog 为 true 时打开的弹窗类型 */
-  addDialogType?: 'product' | 'pending-receipt' | 'pending-return' | 'unpaid-order' | 'sales-order' | 'sales-return-item'
+  addDialogType?: 'product' | 'pending-receipt' | 'pending-return' | 'unpaid-order' | 'sales-order' | 'sales-return-item' | 'monthly-unpaid-order' | 'monthly-sales-order' | 'supplier' | 'customer' | 'purchase-return' | 'sales-return'
   /** addDialogType 为 product 时，产品选择弹窗允许勾选多个产品一次性加行（默认单选） */
   addDialogMultiple?: boolean
+  /**
+   * 明细行删除时调用的后端接口（仅编辑态、且行上存在对应主键时生效）。
+   * 各财务单据的明细都有独立 delete 接口，配置后删行会先落库再移除表格行，
+   * 避免「页面删了、重进编辑页又复活」。key 为行上的主键字段名。
+   */
+  deleteByIdKey?: string
+  deleteById?: (id: string) => Promise<unknown>
   /**
    * 明细表格的第二个新增入口（渲染在主「新增」按钮右侧）。
    * 用于退货单「添加无销售订单/无采购订单产品」：直接选产品，不关联来源单据。
@@ -314,6 +337,16 @@ const PAYMENT_METHOD_LABEL: Record<string, string> = { CASH: '现金', TRANSFER:
 function paymentMethodLabel(method?: string): string {
   if (!method) return ''
   return PAYMENT_METHOD_LABEL[method] || method
+}
+
+/**
+ * 付款/收款方式归一化为后端枚举值。
+ * 表单下拉的 value 用中文（与既有财务单一致），但后端只认 CASH/TRANSFER；
+ * 预填数据（presetData 通道）可能写入任一形态，故提交前统一收敛。
+ */
+function normalizePaymentMethod(method?: string): string | undefined {
+  if (!method) return undefined
+  return ({ 现金: 'CASH', 银行转账: 'TRANSFER', CASH: 'CASH', TRANSFER: 'TRANSFER' } as Record<string, string>)[method] || method
 }
 
 /**
@@ -528,6 +561,24 @@ function validatePurchaseOrderItems(items: any[]): void {
       if (!/^\d{4}-\d{2}-\d{2}$/.test(dateRaw)) throw Object.assign(new Error(`${label}：发货日期格式错误，仅支持YYYY-MM-DD`), { detailError: { row: idx, key: 'delivery_date' } })
     }
   })
+}
+
+async function validatePurchaseSupplierGift(data: Record<string, any>, items: any[]): Promise<void> {
+  if (!items.some(row => Number(row?.line_use_gift_amount) > 0)) return
+  const supplierId = String(data.supplier_id || '')
+  if (!supplierId) throw new Error('请先选择供应商')
+  let balance: unknown
+  try {
+    const res = await getSupplierDetail(supplierId)
+    const raw = (res?.data as any)?.supplier
+    const supplier = Array.isArray(raw) ? raw[0] : raw
+    balance = supplier?.gift_amount
+  } catch {
+    throw new Error('无法获取供应商赠送余额，请刷新后重试')
+  }
+  if (String(data.supplier_id || '') !== supplierId) throw new Error('供应商已变更，请重新保存')
+  validateSupplierGiftBalance(items, balance)
+  data.supplier_gift_balance = balance
 }
 
 /**
@@ -1084,7 +1135,7 @@ const formConfigMap: Record<string, SceneConfig> = {
       post_category: data.post_category || undefined,
       sort_no: (data.sort_no === '' || data.sort_no === undefined) ? undefined : Number(data.sort_no),
       status: (data.status === '' || data.status === undefined) ? undefined : Number(data.status),
-      remark: data.remark || undefined,
+      remark: data.remark ?? undefined,
     }),
     tabs: [
       {
@@ -1162,9 +1213,11 @@ const formConfigMap: Record<string, SceneConfig> = {
             { label: '启用', value: 1 }, { label: '停用', value: 0 }
           ], span: 12 },
           { key: 'section-detail', label: '详细信息', type: 'section', span: 24 },
-          { key: 'contact_address', requiredInEdit: true, label: '联系地址', type: 'input', placeholder: '请输入联系地址', span: 12 },
-          { key: 'email', requiredInEdit: true, label: '电子邮箱', type: 'input', placeholder: '请输入电子邮箱', span: 12, rules: [{ pattern: /^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/, message: '请输入正确的邮箱格式', trigger: 'blur' }] },
-          { key: 'post_code', requiredInEdit: true, label: '邮政编码', type: 'input', placeholder: '请输入邮政编码', span: 12 },
+          // 联系地址/邮箱/邮编：更新契约要求非空，新增态也按必填校验，
+          // 避免新增时留空、后续编辑被迫补录才能保存
+          { key: 'contact_address', required: true, label: '联系地址', type: 'input', placeholder: '请输入联系地址', span: 12 },
+          { key: 'email', required: true, label: '电子邮箱', type: 'input', placeholder: '请输入电子邮箱', span: 12, rules: [{ pattern: /^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/, message: '请输入正确的邮箱格式', trigger: 'blur' }] },
+          { key: 'post_code', required: true, label: '邮政编码', type: 'input', placeholder: '请输入邮政编码', span: 12 },
           { key: 'remark', label: '备注信息', type: 'textarea', placeholder: '请输入备注信息', rows: 3, span: 24 }
         ]
       }
@@ -2857,7 +2910,9 @@ const formConfigMap: Record<string, SceneConfig> = {
         items: Array.isArray(data.items)
           ? data.items.map((item: any) => ({
               ...item,
-              product_status: item.product_status_label || item.product_status,
+              // 产品状态统一规范成中文：后端可能返回标准值/旧枚举，历史脏值（如 coroutine 串）
+              // 不能直接展示；未知值按「完好」兜底，保存后会回写为标准值
+              product_status: normalizeSalesReturnProductStatus(item.product_status, item.product_status_label),
               // 后端 _serialize_sr_item 不返回订单维度字段，但「选择可退明细」弹窗依赖
               // sales_order_id 做同单锁定（后端 items/create 要求明细必须属于本退货单
               // 关联的销售订单）。这里从主单补齐，避免锁定退化导致选到他单明细被 400 驳回。
@@ -3376,11 +3431,12 @@ const formConfigMap: Record<string, SceneConfig> = {
         giftKey: 'supplier_gift_balance',
       })
     },
-    submitCreate: (data, files) => {
+    submitCreate: async (data, files) => {
       const rawItems: any[] = data.items || []
       // 后端要求明细至少 1 条；行级规则详见 validatePurchaseOrderItems
       if (rawItems.length === 0) throw new Error('请至少添加一条采购明细')
       validatePurchaseOrderItems(rawItems)
+      await validatePurchaseSupplierGift(data, rawItems)
       return createPurchaseOrder({
         supplier_id: data.supplier_id || '',
         order_date: formatDate(data.order_date) || '',
@@ -3414,6 +3470,7 @@ const formConfigMap: Record<string, SceneConfig> = {
       // 0. 明细先行校验：编辑是「主单 + 明细」多个接口先后提交，若明细接口在后报错，
       //    会造成主单已更新、明细未写入的半提交状态，故任何请求前统一拦截
       validatePurchaseOrderItems(data.items || [])
+      await validatePurchaseSupplierGift(data, data.items || [])
       // 1. 更新主单基本信息
       await updatePurchaseOrder({
         purchase_order_id: id,
@@ -3724,14 +3781,8 @@ const formConfigMap: Record<string, SceneConfig> = {
         return createPurchaseReturn(noOrderData, { images: files?.images, attachments: files?.attachments })
       }
       for (const row of rawItems) {
-        const returnQty = Number(row.return_qty) || 0
-        const remaining = Number(row.remaining) || 0
-        if (returnQty > remaining) {
-          const deductions: any[] = row.receipt_item_deductions || []
-          const deductionTotal = deductions.reduce((sum: number, d: any) => sum + (Number(d.deduction_qty) || 0), 0)
-          if (deductionTotal < returnQty - remaining) {
-            throw new Error(`明细"${row.product_name || ''}"退货数量超出可退余量，且冲减数量不足，请补充冲减入库明细`)
-          }
+        if (!hasSufficientPurchaseReturnDeduction(row)) {
+          throw new Error(`明细"${row.product_name || ''}"退货数量超出可退余量，且冲减数量不足，请补充冲减入库明细`)
         }
       }
       const items = rawItems.map((row: any) => {
@@ -3779,14 +3830,8 @@ const formConfigMap: Record<string, SceneConfig> = {
       const newItems = allItems.filter((it: any) => !it.purchase_return_item_id)
       for (const row of newItems) {
         if (!String(row.purchase_order_item_id || '').trim()) continue
-        const returnQty = Number(row.return_qty) || 0
-        const remaining = Number(row.remaining) || 0
-        if (returnQty > remaining) {
-          const deductions: any[] = row.receipt_item_deductions || []
-          const deductionTotal = deductions.reduce((sum: number, d: any) => sum + (Number(d.deduction_qty) || 0), 0)
-          if (deductionTotal < returnQty - remaining) {
-            throw new Error(`明细"${row.product_name || ''}"退货数量超出可退余量，且冲减数量不足，请补充冲减入库明细`)
-          }
+        if (!hasSufficientPurchaseReturnDeduction(row)) {
+          throw new Error(`明细"${row.product_name || ''}"退货数量超出可退余量，且冲减数量不足，请补充冲减入库明细`)
         }
       }
       // 1. 更新主单
@@ -3963,34 +4008,85 @@ const formConfigMap: Record<string, SceneConfig> = {
       }
     },
     submitCreate: async (data, files) => {
+      const items: any[] = (data.items as any[] || []).map((row: any) => ({
+        supplier_id: row.supplier_id,
+        supplier_name: row.supplier_name,
+        supplier_bank_account: row.supplier_bank_account || undefined,
+        supplier_bank_name: row.supplier_bank_name || undefined,
+        prepayment_amount: String(row.prepayment_amount),
+        gift_amount: String(row.gift_amount || '0'),
+        // 后端要求 actual_amount>0，且契约上实付 = 预付 + 赠送；明细行不再单列实付录入，
+        // 统一在此按行计算，避免用户在两处填不一致。
+        actual_amount: String(Number(row.prepayment_amount || 0) + Number(row.gift_amount || 0)),
+        remark: row.remark || undefined
+      }))
+      if (items.length === 0) throw new Error('请至少添加一条预付款明细')
+      for (const item of items) {
+        if (!item.supplier_id) throw new Error('预付款明细缺少供应商，请重新选择')
+        if (!(Number(item.prepayment_amount) > 0)) throw new Error(`供应商「${item.supplier_name || item.supplier_id}」的预付金额必须大于0`)
+      }
       return createPrepaymentOrder({
         subject_id: data.subject_id,
         payment_date: formatDate(data.payment_date),
         payment_method: data.payment_method,
         bank_account_id: data.bank_account_id || undefined,
         remark: data.remark || undefined
-      }, [{
-        supplier_id: data.supplier_id,
-        prepayment_amount: String(data.prepayment_amount),
-        gift_amount: String(data.gift_amount || '0'),
-        actual_amount: String(Number(data.prepayment_amount || 0) + Number(data.gift_amount || 0))
-      }], files)
+      }, items as any, files)
     },
     submitUpdate: async (id, data, files) => {
-      return updatePrepaymentOrder(id, {
+      // 主单与明细分开提交：先把明细校验全部跑完再发任何请求，
+      // 否则明细接口后置失败会留下「主单已改、明细未写入」的半提交状态。
+      const allItems: any[] = data.items || []
+      const newItems = allItems.filter((it: any) => !it.prepayment_item_id)
+      const existingItems = allItems.filter((it: any) => !!it.prepayment_item_id)
+      for (const row of allItems) {
+        if (!row.supplier_id) throw new Error('预付款明细缺少供应商，请重新选择')
+        if (!(Number(row.prepayment_amount) > 0)) throw new Error(`供应商「${row.supplier_name || row.supplier_id}」的预付金额必须大于0`)
+      }
+      // 1. 主单字段
+      const res = await updatePrepaymentOrder(id, {
         subject_id: data.subject_id,
         payment_date: formatDate(data.payment_date),
         payment_method: data.payment_method,
         bank_account_id: data.bank_account_id || undefined,
         remark: data.remark || undefined
       }, files)
+      // 2. 新增行
+      if (newItems.length > 0) {
+        await addPrepaymentOrderItems(id, newItems.map((it: any) => ({
+          supplier_id: it.supplier_id,
+          supplier_bank_account: it.supplier_bank_account || undefined,
+          supplier_bank_name: it.supplier_bank_name || undefined,
+          prepayment_amount: String(it.prepayment_amount),
+          gift_amount: String(it.gift_amount || '0'),
+          actual_amount: String(Number(it.prepayment_amount || 0) + Number(it.gift_amount || 0)),
+          remark: it.remark || undefined
+        })) as any)
+      }
+      // 3. 已有行：仅在内容确实变化时提交，避免无意义地触发后端余额增量调整
+      for (const it of existingItems) {
+        const amountChanged = String(it.prepayment_amount ?? '') !== String(it._original_prepayment_amount ?? it.prepayment_amount ?? '')
+        const giftChanged = String(it.gift_amount ?? '0') !== String(it._original_gift_amount ?? it.gift_amount ?? '0')
+        const bankChanged = String(it.supplier_bank_account || '') !== String(it._original_supplier_bank_account || '')
+        const bankNameChanged = String(it.supplier_bank_name || '') !== String(it._original_supplier_bank_name || '')
+        const remarkChanged = String(it.remark || '') !== String(it._original_remark || '')
+        if (!amountChanged && !giftChanged && !bankChanged && !bankNameChanged && !remarkChanged) continue
+        await updatePrepaymentOrderItem(it.prepayment_item_id, {
+          supplier_bank_account: it.supplier_bank_account || undefined,
+          supplier_bank_name: it.supplier_bank_name || undefined,
+          prepayment_amount: String(it.prepayment_amount),
+          gift_amount: String(it.gift_amount || '0'),
+          actual_amount: String(Number(it.prepayment_amount || 0) + Number(it.gift_amount || 0)),
+          remark: it.remark || undefined
+        })
+      }
+      return res
     },
     tabs: [
       {
         label: '主表信息',
         fields: [
           { key: 'section-base', label: '基本信息', type: 'section', span: 24 },
-          { key: 'supplier_id', label: '供应商', type: 'input-suffix', required: true, placeholder: '请选择供应商', span: 8, dialogType: 'supplier', labelKey: 'supplier_name' },
           { key: 'subject_id', label: '科目', type: 'tree-select', required: true, placeholder: '请选择科目', span: 8, treeData: [], checkStrictly: true, loadTreeData: async () => {
             try { const res = await getAccountSubjectTreeAll(); return res.data?.items || [] } catch { return [] }
           }, treeProps: { label: 'name', children: 'children', value: 'subject_id' } },
@@ -4005,9 +4101,20 @@ const formConfigMap: Record<string, SceneConfig> = {
               return (res.data.items || []).map((b: any) => ({ label: b.account_name, value: b.bank_account_id }))
             } catch { return [] }
           } },
-          { key: 'prepayment_amount', label: '预付金额', type: 'input', required: true, placeholder: '请输入预付金额', span: 8 },
-          { key: 'gift_amount', label: '赠送金额', type: 'input', placeholder: '请输入赠送金额（选填）', span: 8 },
-          { key: 'remark', label: '备注', type: 'input', placeholder: '请输入备注', span: 16 },
+          { key: 'remark', label: '备注', type: 'input', placeholder: '请输入备注', span: 8 },
+          { key: 'section-items', label: '预付款明细', type: 'section', span: 24 },
+          { key: 'items', label: '', type: 'dynamic-table', span: 24, addLabel: '选择供应商', addViaDialog: true, addDialogType: 'supplier', showIndex: true,
+            deleteByIdKey: 'prepayment_item_id', deleteById: (itemId: string) => deletePrepaymentOrderItem(itemId),
+            columns: [
+              { key: 'supplier_name', label: '供应商', width: 180, type: 'display' },
+              { key: 'supplier_bank_account', label: '供应商银行账号', width: 170, type: 'input' },
+              { key: 'supplier_bank_name', label: '供应商开户银行', width: 150, type: 'input' },
+              { key: 'prepayment_amount', label: '预付金额', width: 130, type: 'input', required: true, placeholder: '>0' },
+              { key: 'gift_amount', label: '赠送金额', width: 120, type: 'input', placeholder: '0.00' },
+              { key: 'actual_amount', label: '实付金额', width: 120, type: 'computed', compute: (row: Record<string, any>) => (Number(row.prepayment_amount || 0) + Number(row.gift_amount || 0)).toFixed(2) },
+              { key: 'remark', label: '备注', width: 160, type: 'input' }
+            ]
+          },
           { key: 'section-media', label: '媒体附件', type: 'section', span: 24 },
           { key: 'images', label: '单据图片', type: 'image-upload', maxImages: 5, span: 24, onDeleteRemote: async (file, editId) => { await deletePrepaymentOrderFiles(editId, 'image', [file.url]) } },
           { key: 'attachments', label: '单据附件', type: 'file-upload', maxFiles: 5, span: 24, onDeleteRemote: async (file, editId) => { await deletePrepaymentOrderFiles(editId, 'attachment', [file.url]) } }
@@ -4146,25 +4253,59 @@ const formConfigMap: Record<string, SceneConfig> = {
         ...data,
         payment_method: paymentMethodLabel(data.payment_method),
         bank_account_id_label: data.bank_account_name,
+        // 已有明细行的原值快照：保存时只提交真正改动过的行，
+        // 避免无改动却调用 items/update 触发后端余额/授信增量调整。
+        items: (data.items || []).map((item: any) => ({
+          ...item,
+          _original_payment_amount: item.payment_amount,
+          _original_remark: item.remark ?? '',
+        })),
+        return_items: (data.return_items || []).map((item: any) => ({
+          ...item,
+          _original_remark: item.remark ?? '',
+        })),
         ...uploadFiles,
       }
     },
     submitCreate: async (data, files) => {
-      const items = data.purchase_order_id
-        ? JSON.stringify([{ purchase_order_id: data.purchase_order_id, payment_amount: String(data.initial_payment_amount || '0') }])
-        : undefined
+      // 先按表格原始行校验（需要 order_no 等展示字段做报错文案），再映射成纯接口字段，
+      // 避免把 order_no / pending_* 之类的展示快照一起提交给后端。
+      const rawItems: any[] = data.items || []
+      const rawReturns: any[] = data.return_items || []
+      // 后端契约：items 与 return_items 至少传一项，不能同时为空
+      if (rawItems.length === 0 && rawReturns.length === 0) throw new Error('请至少添加一条付款明细或退货抵扣明细')
+      for (const row of rawItems) {
+        if (!row.purchase_order_id) throw new Error('付款明细缺少采购订单，请重新选择')
+        if (!(Number(row.payment_amount) > 0)) throw new Error(`采购订单「${row.order_no || row.purchase_order_id}」的付款金额必须大于0`)
+      }
+      const items = rawItems.map((row: any) => ({
+        purchase_order_id: row.purchase_order_id,
+        payment_amount: String(row.payment_amount || '0'),
+        remark: row.remark || undefined
+      }))
+      const returnItems = rawReturns.map((row: any) => ({
+        purchase_return_id: row.purchase_return_id,
+        remark: row.remark || undefined
+      }))
       return createMonthlyPaymentOrder({
         supplier_id: data.supplier_id,
         subject_id: data.subject_id,
         payment_date: formatDate(data.payment_date) || '',
         payment_method: data.payment_method,
-        items,
+        items: items.length ? JSON.stringify(items) : undefined,
+        return_items: returnItems.length ? JSON.stringify(returnItems) : undefined,
         bank_account_id: data.bank_account_id || undefined,
         remark: data.remark || undefined
       }, files)
     },
     submitUpdate: async (id, data, files) => {
-      return updateMonthlyPaymentOrder({
+      // 明细先行校验：主单与明细是多个接口先后提交，明细后置报错会留下半提交状态。
+      const allItems: any[] = data.items || []
+      for (const row of allItems) {
+        if (!row.purchase_order_id) throw new Error('付款明细缺少采购订单，请重新选择')
+        if (!(Number(row.payment_amount) > 0)) throw new Error(`采购订单「${row.order_no || row.purchase_order_id}」的付款金额必须大于0`)
+      }
+      const res = await updateMonthlyPaymentOrder({
         monthly_payment_id: id,
         subject_id: data.subject_id || undefined,
         payment_date: formatDate(data.payment_date),
@@ -4172,6 +4313,41 @@ const formConfigMap: Record<string, SceneConfig> = {
         bank_account_id: data.bank_account_id || undefined,
         remark: data.remark || undefined
       }, files)
+      const newItems = allItems.filter((it: any) => !it.monthly_payment_item_id)
+      const existingItems = allItems.filter((it: any) => !!it.monthly_payment_item_id)
+      if (newItems.length > 0) {
+        await addMonthlyPaymentItems(id, newItems.map((it: any) => ({
+          purchase_order_id: it.purchase_order_id,
+          payment_amount: String(it.payment_amount || '0'),
+          remark: it.remark || undefined
+        })))
+      }
+      for (const it of existingItems) {
+        const amountChanged = String(it.payment_amount ?? '') !== String(it._original_payment_amount ?? it.payment_amount ?? '')
+        const remarkChanged = String(it.remark || '') !== String(it._original_remark || '')
+        if (!amountChanged && !remarkChanged) continue
+        await updateMonthlyPaymentItem(it.monthly_payment_item_id, {
+          payment_amount: String(it.payment_amount || '0'),
+          remark: it.remark || undefined
+        })
+      }
+      // 退货抵扣明细：表格只可改备注，新增/改动分别走 add/update（行的增删已在删行时即时落库）
+      const allReturns: any[] = data.return_items || []
+      const newReturns = allReturns.filter((it: any) => !it.monthly_return_id)
+      if (newReturns.length > 0) {
+        await addMonthlyPaymentReturnItems(id, newReturns.map((it: any) => ({
+          purchase_return_id: it.purchase_return_id,
+          remark: it.remark || undefined
+        })))
+      }
+      for (const it of allReturns.filter((r: any) => !!r.monthly_return_id)) {
+        if (String(it.remark || '') === String(it._original_remark || '')) continue
+        await updateMonthlyPaymentReturnItem(it.monthly_return_id, {
+          purchase_return_id: it.purchase_return_id,
+          remark: it.remark || undefined
+        })
+      }
+      return res
     },
     tabs: [
       {
@@ -4193,9 +4369,30 @@ const formConfigMap: Record<string, SceneConfig> = {
               return (res.data.items || []).map((b: any) => ({ label: b.account_name, value: b.bank_account_id }))
             } catch { return [] }
           } },
-          { key: 'purchase_order_id', hiddenInEdit: true, label: '采购订单（首条明细）', type: 'input-suffix', required: true, placeholder: '请选择采购订单', span: 8, dialogType: 'purchaseOrder', labelKey: 'order_no', monthlyOnly: true },
-          { key: 'initial_payment_amount', hiddenInEdit: true, label: '付款金额（首条明细）', type: 'input', required: true, placeholder: '请输入付款金额', span: 8 },
-          { key: 'remark', label: '备注', type: 'input', placeholder: '请输入备注', span: 16 },
+          { key: 'remark', label: '备注', type: 'input', placeholder: '请输入备注', span: 8 },
+          { key: 'section-items', label: '付款明细', type: 'section', span: 24 },
+          { key: 'items', label: '', type: 'dynamic-table', span: 24, addLabel: '选择月结采购订单', addViaDialog: true, addDialogType: 'monthly-unpaid-order', showIndex: true,
+            deleteByIdKey: 'monthly_payment_item_id', deleteById: (itemId: string) => deleteMonthlyPaymentItem(itemId),
+            // 列按后端 detail.items 实际返回的字段配置（order_amount / payment_amount / paid_amount），
+            // 「待付金额」只在选单加行时用于预填 payment_amount，不做成列（详情不返回，回显会是空）。
+            columns: [
+              { key: 'order_no', label: '采购订单号', width: 190, type: 'display' },
+              { key: 'order_amount', label: '订单金额', width: 125, type: 'display' },
+              { key: 'paid_amount', label: '已付金额', width: 125, type: 'display' },
+              { key: 'payment_amount', label: '付款金额', width: 130, type: 'input', required: true },
+              { key: 'remark', label: '备注', width: 160, type: 'input' }
+            ]
+          },
+          { key: 'section-returns', label: '退货抵扣明细', type: 'section', span: 24 },
+          { key: 'return_items', label: '', type: 'dynamic-table', span: 24, addLabel: '选择采购退货单', addViaDialog: true, addDialogType: 'purchase-return', showIndex: true,
+            deleteByIdKey: 'monthly_return_id', deleteById: (itemId: string) => deleteMonthlyPaymentReturnItem(itemId),
+            columns: [
+              { key: 'return_no', label: '退货单号', width: 180, type: 'display' },
+              { key: 'return_amount', label: '退货金额', width: 125, type: 'display' },
+              { key: 'actual_credit_adjust_amount', label: '实际调增授信', width: 135, type: 'display' },
+              { key: 'remark', label: '备注', width: 150, type: 'input' }
+            ]
+          },
           { key: 'section-media', label: '媒体附件', type: 'section', span: 24 },
           { key: 'images', label: '单据图片', type: 'image-upload', maxImages: 5, span: 24, onDeleteRemote: async (file, editId) => { await deleteMonthlyPaymentOrderFiles(editId, 'image', [file.url]) } },
           { key: 'attachments', label: '单据附件', type: 'file-upload', maxFiles: 5, span: 24, onDeleteRemote: async (file, editId) => { await deleteMonthlyPaymentOrderFiles(editId, 'attachment', [file.url]) } }
@@ -4289,9 +4486,11 @@ const formConfigMap: Record<string, SceneConfig> = {
         label: '主表信息',
         fields: [
           { key: 'section-base', label: '基本信息', type: 'section', span: 24 },
-          { key: 'receipt_type', label: '收款类型', type: 'select', required: true, disabledInEdit: true, placeholder: '请选择收款类型', options: [
-            { label: '客户收款', value: 'CUSTOMER_RECEIPT' },
-            { label: '供应商收款', value: 'SUPPLIER_RECEIPT' },
+          { key: 'receipt_type', label: '收款类型', type: 'select', required: true, disabledInEdit: true, placeholder: '请选择收款类型', valueLabels: {
+            CUSTOMER_RECEIPT: '客户收款',
+            SUPPLIER_RECEIPT: '供应商收款',
+            PURCHASE_REFUND: '采购退款'
+          }, options: [
             { label: '采购退款', value: 'PURCHASE_REFUND' }
           ], span: 8 },
           { key: 'subject_id', label: '科目', type: 'tree-select', required: true, placeholder: '请选择科目', span: 8, checkStrictly: true, loadTreeData: async () => {
@@ -4450,36 +4649,108 @@ const formConfigMap: Record<string, SceneConfig> = {
         receipt_method: paymentMethodLabel(data.receipt_method),
         customer_id_label: data.customer_name,
         bank_account_id_label: data.bank_account_name,
+        // 已有明细行的原值快照：保存时只提交真正改动过的行，避免触发后端余额/授信增量调整
+        items: (data.items || []).map((item: any) => ({
+          ...item,
+          _original_receipt_amount: item.receipt_amount,
+          _original_remark: item.remark ?? '',
+        })),
+        return_items: (data.return_items || []).map((item: any) => ({
+          ...item,
+          _original_remark: item.remark ?? '',
+        })),
         ...uploadFiles,
       }
     },
     submitCreate: async (data, files) => {
+      // 先按原始行校验（需要 order_no 等展示字段做报错文案），再映射成纯接口字段
+      const rawItems: any[] = data.items || []
+      const rawReturns: any[] = data.return_items || []
+      // 后端契约：items 与 return_items 至少传一项，不能同时为空
+      if (rawItems.length === 0 && rawReturns.length === 0) throw new Error('请至少添加一条收款明细或退货抵扣明细')
+      for (const row of rawItems) {
+        if (!row.sales_order_id) throw new Error('收款明细缺少销售订单，请重新选择')
+        if (!(Number(row.receipt_amount) > 0)) throw new Error(`销售订单「${row.order_no || row.sales_order_id}」的收款金额必须大于0`)
+      }
+      const items = rawItems.map((row: any) => ({
+        sales_order_id: row.sales_order_id,
+        receipt_amount: String(row.receipt_amount || '0'),
+        remark: row.remark || undefined
+      }))
+      const returnItems = rawReturns.map((row: any) => ({
+        sales_return_id: row.sales_return_id,
+        remark: row.remark || undefined
+      }))
       return createMonthlyReceiptOrder({
         customer_id: data.customer_id,
         receipt_date: formatDate(data.receipt_date) || '',
-        receipt_method: data.receipt_method,
+        receipt_method: normalizePaymentMethod(data.receipt_method) || '',
         subject_id: data.subject_id || undefined,
         bank_account_id: data.bank_account_id || undefined,
         remark: data.remark || undefined,
-        items: JSON.stringify([])
+        items: JSON.stringify(items),
+        return_items: returnItems.length ? JSON.stringify(returnItems) : undefined
       }, files)
     },
     submitUpdate: async (id, data, files) => {
-      return updateMonthlyReceiptOrder({
+      // 明细先行校验：主单与明细是多个接口先后提交，明细后置报错会留下半提交状态。
+      const allItems: any[] = data.items || []
+      for (const row of allItems) {
+        if (!row.sales_order_id) throw new Error('收款明细缺少销售订单，请重新选择')
+        if (!(Number(row.receipt_amount) > 0)) throw new Error(`销售订单「${row.order_no || row.sales_order_id}」的收款金额必须大于0`)
+      }
+      const res = await updateMonthlyReceiptOrder({
         monthly_receipt_id: id,
         subject_id: data.subject_id || undefined,
         receipt_date: formatDate(data.receipt_date),
-        receipt_method: data.receipt_method || undefined,
+        receipt_method: normalizePaymentMethod(data.receipt_method),
         bank_account_id: data.bank_account_id || undefined,
         remark: data.remark || undefined
       }, files)
+      const newItems = allItems.filter((it: any) => !it.monthly_receipt_item_id)
+      const existingItems = allItems.filter((it: any) => !!it.monthly_receipt_item_id)
+      if (newItems.length > 0) {
+        await addMonthlyReceiptItems(id, newItems.map((it: any) => ({
+          sales_order_id: it.sales_order_id,
+          receipt_amount: String(it.receipt_amount || '0'),
+          remark: it.remark || undefined
+        })))
+      }
+      for (const it of existingItems) {
+        const amountChanged = String(it.receipt_amount ?? '') !== String(it._original_receipt_amount ?? it.receipt_amount ?? '')
+        const remarkChanged = String(it.remark || '') !== String(it._original_remark || '')
+        if (!amountChanged && !remarkChanged) continue
+        await updateMonthlyReceiptItem({
+          monthly_receipt_item_id: it.monthly_receipt_item_id,
+          receipt_amount: String(it.receipt_amount || '0'),
+          remark: it.remark || undefined
+        })
+      }
+      // 退货抵扣明细：表格只可改备注，新增/改动分别走 add/update（行的增删已在删行时即时落库）
+      const allReturns: any[] = data.return_items || []
+      const newReturns = allReturns.filter((it: any) => !it.monthly_receipt_return_id)
+      if (newReturns.length > 0) {
+        await addMonthlyReceiptReturnItems(id, newReturns.map((it: any) => ({
+          sales_return_id: it.sales_return_id,
+          remark: it.remark || undefined
+        })))
+      }
+      for (const it of allReturns.filter((r: any) => !!r.monthly_receipt_return_id)) {
+        if (String(it.remark || '') === String(it._original_remark || '')) continue
+        await updateMonthlyReceiptReturnItem({
+          monthly_receipt_return_id: it.monthly_receipt_return_id,
+          sales_return_id: it.sales_return_id,
+          remark: it.remark || undefined
+        })
+      }
+      return res
     },
     tabs: [
       {
         label: '主表信息',
         fields: [
           { key: 'section-base', label: '基本信息', type: 'section', span: 24 },
-          { key: 'customer_id', disabledInEdit: true, label: '客户', type: 'input-suffix', required: true, placeholder: '请选择客户', span: 8, dialogType: 'customer', labelKey: 'customer_name' },
+          { key: 'customer_id', disabledInEdit: true, label: '客户', type: 'input-suffix', required: true, placeholder: '请选择月结客户', span: 8, dialogType: 'customer', labelKey: 'customer_name' },
           { key: 'subject_id', label: '科目', type: 'tree-select', placeholder: '请选择科目', span: 8, treeData: [], checkStrictly: true, loadTreeData: async () => {
             try { const res = await getAccountSubjectTreeAll(); return res.data?.items || [] } catch { return [] }
           }, treeProps: { label: 'name', children: 'children', value: 'subject_id' } },
@@ -4494,7 +4765,29 @@ const formConfigMap: Record<string, SceneConfig> = {
               return (res.data.items || []).map((b: any) => ({ label: b.account_name, value: b.bank_account_id }))
             } catch { return [] }
           } },
-          { key: 'remark', label: '备注', type: 'input', placeholder: '请输入备注', span: 16 },
+          { key: 'remark', label: '备注', type: 'input', placeholder: '请输入备注', span: 8 },
+          { key: 'section-items', label: '收款明细', type: 'section', span: 24 },
+          { key: 'items', label: '', type: 'dynamic-table', span: 24, addLabel: '选择月结销售订单', addViaDialog: true, addDialogType: 'monthly-sales-order', showIndex: true,
+            deleteByIdKey: 'monthly_receipt_item_id', deleteById: (itemId: string) => deleteMonthlyReceiptItem(itemId),
+            // 列按后端 detail.items 实际返回的字段配置（order_no / order_amount / receipt_amount）；
+            // 待收金额只在选单加行时用于预填 receipt_amount，详情不返回，故不做成列。
+            columns: [
+              { key: 'order_no', label: '销售订单号', width: 190, type: 'display' },
+              { key: 'order_amount', label: '订单金额', width: 125, type: 'display' },
+              { key: 'receipt_amount', label: '收款金额', width: 130, type: 'input', required: true },
+              { key: 'remark', label: '备注', width: 160, type: 'input' }
+            ]
+          },
+          { key: 'section-returns', label: '退货抵扣明细', type: 'section', span: 24 },
+          { key: 'return_items', label: '', type: 'dynamic-table', span: 24, addLabel: '选择销售退货单', addViaDialog: true, addDialogType: 'sales-return', showIndex: true,
+            deleteByIdKey: 'monthly_receipt_return_id', deleteById: (itemId: string) => deleteMonthlyReceiptReturnItem(itemId),
+            columns: [
+              { key: 'return_no', label: '退货单号', width: 180, type: 'display' },
+              { key: 'return_amount', label: '退货金额', width: 125, type: 'display' },
+              { key: 'actual_credit_adjust_amount', label: '实际调增授信', width: 135, type: 'display' },
+              { key: 'remark', label: '备注', width: 150, type: 'input' }
+            ]
+          },
           { key: 'section-media', label: '媒体附件', type: 'section', span: 24 },
           { key: 'images', label: '单据图片', type: 'image-upload', maxImages: 5, span: 24, onDeleteRemote: async (file, editId) => { await deleteMonthlyReceiptOrderFiles(editId, 'image', [file.url]) } },
           { key: 'attachments', label: '单据附件', type: 'file-upload', maxFiles: 5, span: 24, onDeleteRemote: async (file, editId) => { await deleteMonthlyReceiptOrderFiles(editId, 'attachment', [file.url]) } }
@@ -4520,28 +4813,77 @@ const formConfigMap: Record<string, SceneConfig> = {
         ...data,
         receipt_method: paymentMethodLabel(data.receipt_method),
         bank_account_id_label: data.bank_account_name,
+        // 已有明细行的原值快照：保存时只提交真正改动过的行，避免触发后端客户预存款余额增量调整
+        items: (data.items || []).map((item: any) => ({
+          ...item,
+          _original_prepayment_amount: item.prepayment_amount,
+          _original_gift_amount: item.gift_amount,
+          _original_remark: item.remark ?? '',
+        })),
         ...uploadFiles,
       }
     },
     submitCreate: async (data, files) => {
+      const items: any[] = (data.items as any[] || []).map((row: any) => ({
+        customer_id: row.customer_id,
+        customer_name: row.customer_name,
+        prepayment_amount: String(row.prepayment_amount),
+        gift_amount: String(row.gift_amount || '0'),
+        remark: row.remark || undefined
+      }))
+      if (items.length === 0) throw new Error('请至少添加一条预收款明细')
+      for (const row of items) {
+        if (!row.customer_id) throw new Error('预收款明细缺少客户，请重新选择')
+        if (!(Number(row.prepayment_amount) > 0)) throw new Error(`客户「${row.customer_name || row.customer_id}」的预收金额必须大于0`)
+      }
       return createPrecollectionOrder({
         receipt_date: formatDate(data.receipt_date) || '',
-        receipt_method: data.receipt_method,
+        receipt_method: normalizePaymentMethod(data.receipt_method) || '',
         subject_id: data.subject_id || undefined,
         bank_account_id: data.bank_account_id || undefined,
         remark: data.remark || undefined,
-        items: JSON.stringify([])
+        items: JSON.stringify(items)
       }, files)
     },
     submitUpdate: async (id, data, files) => {
-      return updatePrecollectionOrder({
+      // 明细先行校验：主单与明细是多个接口先后提交，明细后置报错会留下半提交状态。
+      const allItems: any[] = data.items || []
+      for (const row of allItems) {
+        if (!row.customer_id) throw new Error('预收款明细缺少客户，请重新选择')
+        if (!(Number(row.prepayment_amount) > 0)) throw new Error(`客户「${row.customer_name || row.customer_id}」的预收金额必须大于0`)
+      }
+      const res = await updatePrecollectionOrder({
         precollection_order_id: id,
         subject_id: data.subject_id || undefined,
         receipt_date: formatDate(data.receipt_date),
-        receipt_method: data.receipt_method || undefined,
+        receipt_method: normalizePaymentMethod(data.receipt_method),
         bank_account_id: data.bank_account_id || undefined,
         remark: data.remark || undefined
       }, files)
+      const newItems = allItems.filter((it: any) => !it.precollection_item_id)
+      const existingItems = allItems.filter((it: any) => !!it.precollection_item_id)
+      if (newItems.length > 0) {
+        await addPrecollectionItems(id, newItems.map((it: any) => ({
+          customer_id: it.customer_id,
+          prepayment_amount: String(it.prepayment_amount),
+          gift_amount: String(it.gift_amount || '0'),
+          remark: it.remark || undefined
+        })))
+      }
+      for (const it of existingItems) {
+        const amountChanged = String(it.prepayment_amount ?? '') !== String(it._original_prepayment_amount ?? it.prepayment_amount ?? '')
+        const giftChanged = String(it.gift_amount ?? '0') !== String(it._original_gift_amount ?? it.gift_amount ?? '0')
+        const remarkChanged = String(it.remark || '') !== String(it._original_remark || '')
+        if (!amountChanged && !giftChanged && !remarkChanged) continue
+        await updatePrecollectionItem({
+          precollection_item_id: it.precollection_item_id,
+          customer_id: it.customer_id,
+          prepayment_amount: String(it.prepayment_amount),
+          gift_amount: String(it.gift_amount || '0'),
+          remark: it.remark || undefined
+        })
+      }
+      return res
     },
     tabs: [
       {
@@ -4562,7 +4904,18 @@ const formConfigMap: Record<string, SceneConfig> = {
               return (res.data.items || []).map((b: any) => ({ label: b.account_name, value: b.bank_account_id }))
             } catch { return [] }
           } },
-          { key: 'remark', label: '备注', type: 'input', placeholder: '请输入备注', span: 16 },
+          { key: 'remark', label: '备注', type: 'input', placeholder: '请输入备注', span: 8 },
+          { key: 'section-items', label: '预收款明细', type: 'section', span: 24 },
+          { key: 'items', label: '', type: 'dynamic-table', span: 24, addLabel: '选择客户', addViaDialog: true, addDialogType: 'customer', showIndex: true,
+            deleteByIdKey: 'precollection_item_id', deleteById: (itemId: string) => deletePrecollectionItem(itemId),
+            columns: [
+              { key: 'customer_name', label: '客户', width: 190, type: 'display' },
+              { key: 'prepayment_amount', label: '预收金额', width: 130, type: 'input', required: true, placeholder: '>0' },
+              { key: 'gift_amount', label: '赠送金额', width: 120, type: 'input', placeholder: '0.00' },
+              { key: 'actual_amount', label: '实收金额', width: 120, type: 'computed', compute: (row: Record<string, any>) => (Number(row.prepayment_amount || 0) + Number(row.gift_amount || 0)).toFixed(2) },
+              { key: 'remark', label: '备注', width: 170, type: 'input' }
+            ]
+          },
           { key: 'section-media', label: '媒体附件', type: 'section', span: 24 },
           { key: 'images', label: '单据图片', type: 'image-upload', maxImages: 5, span: 24, onDeleteRemote: async (file, editId) => { await deletePrecollectionOrderFiles(editId, 'image', [file.url]) } },
           { key: 'attachments', label: '单据附件', type: 'file-upload', maxFiles: 5, span: 24, onDeleteRemote: async (file, editId) => { await deletePrecollectionOrderFiles(editId, 'attachment', [file.url]) } }
@@ -4672,9 +5025,11 @@ const formConfigMap: Record<string, SceneConfig> = {
         label: '主表信息',
         fields: [
           { key: 'section-base', label: '基本信息', type: 'section', span: 24 },
-          { key: 'payment_type', label: '付款类型', type: 'select', required: true, placeholder: '请选择付款类型', options: [
-            { label: '客户付款', value: 'CUSTOMER_PAYMENT' },
-            { label: '供应商付款', value: 'SUPPLIER_PAYMENT' },
+          { key: 'payment_type', label: '付款类型', type: 'select', required: true, disabledInEdit: true, placeholder: '请选择付款类型', valueLabels: {
+            CUSTOMER_PAYMENT: '客户付款',
+            SUPPLIER_PAYMENT: '供应商付款',
+            SALES_REFUND: '销售退款'
+          }, options: [
             { label: '销售退款', value: 'SALES_REFUND' },
           ], span: 8 },
           { key: 'subject_id', label: '科目', type: 'tree-select', required: true, placeholder: '请选择科目', span: 8, checkStrictly: true, loadTreeData: async () => {

@@ -700,4 +700,5 @@ html.dark .el-table__footer-wrapper .el-table__cell .cell {
 
 /* 明细校验定位：浅底、边框和文字共同提示，不仅依赖颜色。 */
 .wms-detail-items td.detail-cell-error { background: var(--danger-light) !important; box-shadow: inset 0 0 0 1px var(--danger); }
-.detail-cell-error-message { color: var(--danger); font-size: 13px; line-height: 1.5; margin-top: 5px; white-space: normal; }
+.detail-validation-summary { margin-bottom: 12px; }
+.detail-validation-summary .el-alert__title { line-height: 1.6; white-space: normal; overflow-wrap: anywhere; text-align: left; }

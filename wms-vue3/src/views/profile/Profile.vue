@@ -119,7 +119,7 @@
             </el-form-item>
           </template>
           <el-form-item label="办公电话：">
-            <el-input v-model="form.office_phone" placeholder="请输入办公电话">
+            <el-input v-model="form.office_phone" placeholder="请输入办公电话" maxlength="64">
               <template #suffix><el-icon><Phone /></el-icon></template>
             </el-input>
           </el-form-item>
@@ -133,14 +133,14 @@
           </el-form-item> -->
 
           <div class="last-login-info">
-            上次登录：时间：{{ lastLoginTime }}　IP：{{ lastLoginIp }}
+            最近登录：时间：{{ lastLoginTime }}　IP：{{ lastLoginIp }}
           </div>
 
           <el-form-item class="form-actions">
-            <el-button type="primary" @click="handleSave">
+            <el-button type="primary" :loading="saving" :disabled="!profileReady" @click="handleSave">
               <el-icon><Check /></el-icon>保存
             </el-button>
-            <el-button @click="handleReset">
+            <el-button :disabled="saving || !profileReady" @click="handleReset">
               <el-icon><RefreshLeft /></el-icon>还原
             </el-button>
           </el-form-item>
@@ -231,8 +231,9 @@ function goRoleDetail() {
 // 原始数据用于还原
 const originalForm = { ...form }
 
-const lastLoginTime = ref('2026-07-04 11:02')
-const lastLoginIp = ref('127.0.0.134')
+const lastLoginTime = ref('暂无记录')
+const lastLoginIp = ref('暂无记录')
+const saving = ref(false), profileReady = ref(false)
 
 function handleGenderChange(val: string) {
   if (!pendingAvatarFile.value && !originalAvatarUrl.value) {
@@ -316,6 +317,7 @@ async function handleSendCode() {
 }
 
 async function handleSave() {
+  if (saving.value || !profileReady.value) return
   if (!operatorId) {
     showErrorDialog('未获取到用户ID，请重新登录')
     return
@@ -329,7 +331,7 @@ async function handleSave() {
   const normalizedMobile = normalizedFormMobile.value
   const normalizedEmail = normalizedFormEmail.value
 
-  if (normalizedName && normalizedName !== operatorName) {
+  if (normalizedName && normalizedName !== originalForm.user_name.trim()) {
     profilePayload.user_name = normalizedName
   }
   if (mobileChanged.value && !requiresMobileVerification.value) {
@@ -340,6 +342,8 @@ async function handleSave() {
     // 首次绑定邮箱仍走基础资料接口。
     profilePayload.email = normalizedEmail
   }
+  const normalizedOfficePhone = form.office_phone.trim()
+  if (normalizedOfficePhone !== originalForm.office_phone.trim()) profilePayload.office_phone = normalizedOfficePhone
 
   const shouldUpdateProfile = Object.keys(profilePayload).length > 1
   const shouldUpdateSecure = requiresSensitiveVerification.value
@@ -353,9 +357,12 @@ async function handleSave() {
     return
   }
 
+  saving.value = true
   try {
     if (shouldUpdateProfile) {
       await updateMyProfile(profilePayload)
+      if (profilePayload.office_phone !== undefined) originalForm.office_phone = profilePayload.office_phone
+      if (profilePayload.user_name !== undefined) originalForm.user_name = profilePayload.user_name
     }
     if (shouldUpdateSecure && secureField.value) {
       const secureValue = secureField.value === 'email' ? normalizedEmail : normalizedMobile
@@ -392,10 +399,12 @@ async function handleSave() {
       revokePreviewAvatar()
       avatarChanged.value = false
     }
+    form.user_name = normalizedName; form.office_phone = normalizedOfficePhone
+    Object.assign(originalForm, form)
     ElMessage.success('保存成功')
   } catch {
     // 错误已由 request 拦截器统一处理
-  }
+  } finally { saving.value = false }
 }
 
 function handleReset() {
@@ -431,6 +440,8 @@ onMounted(async () => {
     const res = await getMyProfile()
     const user = res.data
     if (user) {
+      form.user_name = user.user_name || storedName
+      form.office_phone = user.office_phone || ''
       form.email = user.email || ''
       form.mobile = user.mobile || ''
       serverEmail.value = user.email || ''
@@ -442,6 +453,10 @@ onMounted(async () => {
       roleId.value = String(user.role_id || '').trim()
       roleName.value = String(user.role_name || '').trim()
       isSystemRole.value = Number(user.is_system_role) === 1
+      lastLoginTime.value = user.last_login_time ? user.last_login_time.replace('T', ' ').slice(0, 19) : '暂无记录'
+      lastLoginIp.value = user.last_login_ip || '暂无记录'
+      Object.assign(originalForm, form)
+      profileReady.value = true
     }
   } catch {
     // 加载失败不阻塞页面

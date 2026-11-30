@@ -25,7 +25,7 @@
         :loading="loading && !initialLoading"
         show-export
         :export-columns="exportColumns"
-        :export-data="tableData"
+        :export-data="exportData"
         :export-file-name="`供应商授信明细_${supplierName || supplierId}`"
         v-model:page="pagination.page"
         v-model:page-size="pagination.pageSize"
@@ -55,7 +55,9 @@
             <el-table-column type="index" label="" width="55" align="center" />
             <el-table-column prop="log_id" label="流水ID" width="150" show-overflow-tooltip />
             <el-table-column prop="bill_no" label="单据编号" width="170" show-overflow-tooltip />
-            <el-table-column prop="biz_type" label="业务类型" width="200" show-overflow-tooltip />
+            <el-table-column prop="biz_type" label="业务类型" width="200" show-overflow-tooltip>
+              <template #default="{ row }">{{ supplierBalanceBizTypeLabel(row.biz_type) }}</template>
+            </el-table-column>
             <el-table-column prop="record_type" label="变动类型" width="100" align="center">
               <template #default="{ row }">
                 <el-tag :type="recordTypeMeta(row).type" size="small">{{ recordTypeMeta(row).label }}</el-tag>
@@ -99,6 +101,7 @@ import ListTemplate from '@/views/common/ListTemplate.vue'
 import { useTableSkeleton } from '@/composables/useTableSkeleton'
 import { useTableSort } from '@/composables/useTableSort'
 import { formatTableDate } from '@/utils/date'
+import { supplierBalanceBizTypeLabel } from '@/utils/supplierBalanceBizType'
 
 const route = useRoute()
 const router = useRouter()
@@ -197,11 +200,15 @@ function handleAdd() {
 
 const exportColumns = [
   { key: 'log_id', label: '流水ID' }, { key: 'bill_no', label: '单据编号' },
-  { key: 'biz_type', label: '业务类型' }, { key: 'record_type', label: '变动类型' },
+  { key: 'biz_type_label', label: '业务类型' }, { key: 'record_type', label: '变动类型' },
   { key: 'amount', label: '变动金额' }, { key: 'before_amount', label: '变动前余额' },
   { key: 'after_amount', label: '变动后余额' }, { key: 'created_by_name', label: '操作人' },
   { key: 'created_at', label: '创建时间' }, { key: 'remark', label: '备注' },
 ]
+const exportData = computed(() => tableData.value.map(row => ({
+  ...row,
+  biz_type_label: supplierBalanceBizTypeLabel(row.biz_type),
+})))
 
 onMounted(() => { loadData() })
 </script>

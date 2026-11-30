@@ -6,7 +6,7 @@ import { migrationForm, type CustomerMigrationResult } from '../utils/migration'
  * 说明：写操作均为 application/x-www-form-urlencoded
  */
 import { get, post, toFormData } from '@/utils/request'
-import type { ApiResponse } from '@/utils/request'
+import type { ApiResponse, RequestConfig } from '@/utils/request'
 
 /** 物流公司项（query/search/detail/create/update 返回） */
 export interface LogisticsCompanyItem {
@@ -85,8 +85,8 @@ export function searchLogisticsCompanies(params: {
   page_size?: number
   sort_by?: string
   sort_order?: string
-}): Promise<ApiResponse<LogisticsCompanyListResponse>> {
-  return get<LogisticsCompanyListResponse>('/api/v1/tenant-logistics-companies/search', params as unknown as Record<string, unknown>)
+}, config?: RequestConfig): Promise<ApiResponse<LogisticsCompanyListResponse>> {
+  return get<LogisticsCompanyListResponse>('/api/v1/tenant-logistics-companies/search', params as unknown as Record<string, unknown>, config)
 }
 
 /** 创建物流公司 */

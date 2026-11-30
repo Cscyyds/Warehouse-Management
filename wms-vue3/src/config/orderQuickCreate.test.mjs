@@ -60,17 +60,19 @@ test('采购创建普通付款单继承供应商、业务ID、最新待付金额
   assert.deepEqual(JSON.parse(h.queries[0].search_value), { order_no: 'PO1' })
 })
 
-test('月结采购分流并继承月结付款页面实际需要的首条明细字段和显示标签', async () => {
+test('月结采购分流并继承月结付款页面实际需要的明细行字段和显示标签', async () => {
   const h = paymentHarness({ form: { payment_method_value: '', payment_method: '月结' } })
   await h.handleCreatePayment()
   const preset = JSON.parse(h.sessionStorage.getItem('presetData:monthlyPaymentOrder'))
   assert.equal(h.queries[0].settlement_type, 'MONTHLY')
   assert.equal(h.routes[0].query.type, 'monthlyPaymentOrder')
-  assert.equal(preset.purchase_order_id, 'po1')
-  assert.equal(preset.purchase_order_id_label, 'PO1')
-  assert.equal(preset.order_no, 'PO1')
-  assert.equal(preset.initial_payment_amount, '120.25')
+  // 月结付款单已改用明细表格（与付款单一致），预填走 items 而不是首条明细字段
+  assert.equal(preset.items[0].purchase_order_id, 'po1')
+  assert.equal(preset.items[0].order_no, 'PO1')
+  assert.equal(preset.items[0].payment_amount, '120.25')
   assert.equal(preset.supplier_id, 's1')
+  assert.equal(preset.purchase_order_id, undefined)
+  assert.equal(preset.initial_payment_amount, undefined)
 })
 
 test('挂账和预付款采购沿用普通付款单，允许后端判定未采购的预付款单可支付', async () => {
@@ -151,33 +153,31 @@ test('销售查看和编辑创建订货单均继承客户、规格颜色、单�
   }
 })
 
-test('销售创建收款单按四种结算方式继承字段，月结和预收在缓存页也能再次消费预填', () => {
+test('销售创建收款单按四种结算方式继承字段，月结和预收统一走 AddTemplate 预填通道', () => {
   for (const [method, type] of [['CASH', 'collectionReceipt'], ['MONTHLY', 'monthlyReceiptOrder'], ['CREDIT', 'otherReceipt'], ['PREPAYMENT', 'precollectionOrder']]) {
     const h = salesHarness(true, method)
     h.handleCommand('receipt')
+    // 月结收款/预收款已并入 AddTemplate（/common/add?type=...），不再有独立新增页
+    assert.deepEqual(h.routes.at(-1), { path: '/common/add', query: { type } })
     const preset = JSON.parse(h.sessionStorage.getItem(`presetData:${type}`))
     assert.equal(preset.bank_account_id, 'bank1')
     assert.equal(preset.remark, '主单备注')
     if (type !== 'precollectionOrder') assert.equal(preset.customer_id, 'c1')
+    // 下拉 value 与既有财务单一致用中文；枚举归一化在 submitCreate/submitUpdate 内完成
+    // （其他收款单 otherReceipt 已停用，其预填字段名仍为 collection_method）
+    assert.equal(preset[type === 'monthlyReceiptOrder' || type === 'precollectionOrder' ? 'receipt_method' : 'collection_method'], '银行转账')
     if (type === 'collectionReceipt') {
       assert.equal(preset.items[0].sales_order_id, 'so1')
       assert.equal(preset.items[0].collection_amount, '200.00')
     }
-    if (['monthlyReceiptOrder', 'precollectionOrder'].includes(type)) {
-      const form = {}, items = ref([])
-      const file = type === 'monthlyReceiptOrder' ? 'MonthlyReceiptOrderAdd' : 'PrecollectionOrderAdd'
-      const consumer = functions(`../views/finance/${file}.vue`, ['applySalesPreset'], { form, items, sessionStorage: h.sessionStorage })
-      consumer.applySalesPreset()
-      assert.equal(form.bank_account_id, 'bank1')
-      assert.equal(items.value.length, 1)
-      h.props.formData.customer_id = 'c2'
-      h.props.formData.settlement_bank_id = ''
-      h.props.formData.customer_remark = ''
-      h.handleCommand('receipt')
-      consumer.applySalesPreset()
-      assert.equal(form.bank_account_id, '')
-      assert.equal(form.remark, '')
-      assert.equal(type === 'monthlyReceiptOrder' ? form.customer_id : items.value[0].customer_id, 'c2')
+    if (type === 'monthlyReceiptOrder') {
+      assert.equal(preset.items[0].sales_order_id, 'so1')
+      assert.equal(preset.items[0].receipt_amount, 200)
+      assert.equal(preset.items[0].pending_receivable_amount, '200.00')
+    }
+    if (type === 'precollectionOrder') {
+      assert.equal(preset.items[0].customer_id, 'c1')
+      assert.equal(preset.items[0].prepayment_amount, 200)
     }
   }
 })

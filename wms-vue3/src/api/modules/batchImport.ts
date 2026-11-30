@@ -1,11 +1,16 @@
 import { get, post, toMultipart } from '@/utils/request'
 import type { ApiResponse, RequestConfig } from '@/utils/request'
 
-export type ImportTaskType = 'employee' | 'product' | 'customer' | 'supplier' | 'sales-order' | 'purchase-order' | 'plastic-box' | 'external-item-no' | 'product-update' | 'product-supplier' | 'product-sale-price'
+export type WarehouseImportTaskType = 'warehouse' | 'location' | 'product-position-bind' | 'plastic-box-position-bind'
+export type ImportTaskType = 'employee' | 'product' | 'customer' | 'supplier' | 'sales-order' | 'purchase-order' | 'plastic-box' | 'external-item-no' | 'product-update' | 'product-supplier' | 'product-sale-price' | WarehouseImportTaskType
 export type ImportTaskStatus = 'PENDING' | 'VALIDATING' | 'WRITING' | 'SUCCESS' | 'FAILED_VALIDATION' | 'FAILED_SYSTEM'
 export type ImportSheetKey = 'sales_order' | 'sales_order_item' | 'purchase_order' | 'purchase_order_item'
 
 export const IMPORT_TASK_APIS = {
+  warehouse: { list: '/api/v1/import-tasks/warehouse/list', detail: '/api/v1/import-tasks/warehouse/detail', submit: '/api/v1/tenant-warehouses/import' },
+  location: { list: '/api/v1/import-tasks/location/list', detail: '/api/v1/import-tasks/location/detail', submit: '/api/v1/tenant-locations/import' },
+  'product-position-bind': { list: '/api/v1/import-tasks/product-position-bind/list', detail: '/api/v1/import-tasks/product-position-bind/detail', submit: '/api/v1/tenant-products/positions/import' },
+  'plastic-box-position-bind': { list: '/api/v1/import-tasks/plastic-box-position-bind/list', detail: '/api/v1/import-tasks/plastic-box-position-bind/detail', submit: '/api/v1/tenant-plastic-boxes/positions/import' },
   employee: { list: '/api/v1/import-tasks/employee/list', detail: '/api/v1/import-tasks/employee/detail', submit: '/api/v1/tenant-users/import' },
   product: { list: '/api/v1/import-tasks/product/list', detail: '/api/v1/import-tasks/product/detail', submit: '/api/v1/tenant-products/import' },
   customer: { list: '/api/v1/import-tasks/customer/list', detail: '/api/v1/import-tasks/customer/detail', submit: '/api/v1/tenant-customers/import' },
@@ -32,6 +37,7 @@ export interface ImportTaskSubmission {
   file_url: string | null
   created_at: string | null
   query_api: string
+  detail_api?: string
 }
 
 export interface ImportTaskError {
@@ -105,6 +111,22 @@ export interface ImportTaskListParams {
 
 export function getImportTasks(type: ImportTaskType, params: ImportTaskListParams, config?: RequestConfig) {
   return get<ImportTaskList>(IMPORT_TASK_APIS[type].list, { ...params }, config)
+}
+
+export function importWarehouses(file: File, config?: RequestConfig) {
+  return post<ImportTaskSubmission>(IMPORT_TASK_APIS.warehouse.submit, toMultipart({ file }), config)
+}
+
+export function importLocations(file: File, config?: RequestConfig) {
+  return post<ImportTaskSubmission>(IMPORT_TASK_APIS.location.submit, toMultipart({ file }), config)
+}
+
+export function importProductPositions(file: File, config?: RequestConfig) {
+  return post<ImportTaskSubmission>(IMPORT_TASK_APIS['product-position-bind'].submit, toMultipart({ file }), config)
+}
+
+export function importPlasticBoxPositions(file: File, config?: RequestConfig) {
+  return post<ImportTaskSubmission>(IMPORT_TASK_APIS['plastic-box-position-bind'].submit, toMultipart({ file }), config)
 }
 
 export function getImportTaskDetail(type: ImportTaskType, id: string, page = 1, pageSize = 50, config?: RequestConfig) {

@@ -51,6 +51,22 @@ test('original file links only permit HTTP protocols', () => {
 
 const resultTask = (type, stats) => ({ task_type: type, status: 'SUCCESS', success_count: 100, result_stats: stats })
 
+test('仓库与货位使用创建数量，产品位置使用后端创建统计', () => {
+  assert.equal(importSuccessText(resultTask('WAREHOUSE')), '已创建 100 个仓库')
+  assert.equal(importSuccessText(resultTask('LOCATION')), '已创建 100 个货位')
+  assert.equal(importSuccessText(resultTask('PRODUCT_POSITION_BIND', { created_count: 12 })), '已新建 12 个产品位置')
+  assert.equal(importSuccessText(resultTask('PRODUCT_POSITION_BIND')), '已新建 100 个产品位置')
+})
+
+test('塑料盒无变化仍属成功，继承数仅作其中统计，不能相加为绑定数', () => {
+  const value = resultTask('PLASTIC_BOX_POSITION_BIND', { bound_count: 0, updated_count: 0, unchanged_count: '100', inherited_count: 60 })
+  assert.equal(importSuccessText(value), '新绑定 0，长度更新 0，无变化 100，其中继承位置长度 60')
+  assert.deepEqual(importResultStats({ ...value, status: 'FAILED_VALIDATION', success_count: 0 }), [])
+  assert.deepEqual(importResultStats({ ...value, status: 'WRITING' }), [])
+  assert.match(importSuccessText(resultTask('PLASTIC_BOX_POSITION_BIND')), /未提供分类统计/)
+  assert.deepEqual(importResultStats(resultTask('PLASTIC_BOX_POSITION_BIND', { bound_count: -1, updated_count: NaN, unchanged_count: null, inherited_count: '1.5' })), [])
+})
+
 test('批量更新使用实际分类统计，零更新和全无变化属于正常完成', () => {
   const value = resultTask('PRODUCT_UPDATE', { updated_count: 0, unchanged_count: '100' })
   assert.equal(importSuccessText(value), '实际更新 0 个产品，无变化跳过 100 个产品')

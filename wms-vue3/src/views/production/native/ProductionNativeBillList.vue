@@ -1,12 +1,14 @@
 <template>
   <ListTemplate :title="title" v-model:page="page" v-model:page-size="pageSize"
     :total="total" :loading="loading" :columns="columns" :table-data="rows"
-    pagination-mode="server" row-key="bill_id" :show-add="false" :actions-width="250"
-    @page-change="load" @sort-change="changeSort">
+    pagination-mode="server" row-key="bill_id" :show-add="false" :show-selection="true" :actions-width="250"
+    @page-change="load" @sort-change="changeSort" @selection-change="selectedRows = $event">
     <template #actions>
       <el-button v-perm="nativePermission('POST', docKey, 'create')" type="primary" @click="router.push(`${path}/create`)">
         <el-icon><Plus /></el-icon>新建
       </el-button>
+      <el-button v-perm="nativePermission('POST', docKey, 'audit')" :disabled="!selectedRows.length" @click="selectBatchAction('approve')">审核</el-button>
+      <el-button v-perm="nativePermission('POST', docKey, 'unaudit')" :disabled="!selectedRows.length" @click="selectBatchAction('unaudit')">反审核</el-button>
       <el-button :loading="loading" @click="load()"><el-icon><Refresh /></el-icon>刷新</el-button>
     </template>
     <template #search>
@@ -51,6 +53,8 @@
   </ListTemplate>
   <BillActionDialog :doc-key="docKey" :bill="target" :action="selectedAction"
     @close="closeAction" @done="finishAction" @stale="refreshStaleAction" />
+  <BatchBillActionDialog :doc-key="docKey" :bills="batchTargets" :action="batchAction"
+    @close="closeBatchAction" @done="finishBatchAction" @stale="refreshStaleBatchAction" />
 </template>
 
 <script setup lang="ts">
@@ -63,6 +67,7 @@ import ListTemplate from '@/views/common/ListTemplate.vue'
 import { listNativeBills, searchNativeBills, type NativeDocKey, type NativeHeaderRow, type NativeListQuery, type NativeSearchCondition } from '@/api/modules/productionNative'
 import { BILL_ACTIONS, canRunBillAction, nativeBillColumns, nativeBillPath, nativePermission, type BillAction } from '@/config/productionNativeDocConfig'
 import BillActionDialog from './components/BillActionDialog.vue'
+import BatchBillActionDialog from './components/BatchBillActionDialog.vue'
 import { formatNativeDateTime, nativeError } from './nativeBillForm'
 
 const route = useRoute()
@@ -82,6 +87,9 @@ const dateRange = ref<[string, string] | null>(null)
 const condition = shallowRef<NativeSearchCondition>()
 const target = ref<NativeHeaderRow | null>(null)
 const selectedAction = ref<BillAction | null>(null)
+const selectedRows = ref<NativeHeaderRow[]>([])
+const batchTargets = shallowRef<NativeHeaderRow[]>([])
+const batchAction = ref<'approve' | 'unaudit' | null>(null)
 let sort: NativeListQuery = {}
 let queryId = 0
 
@@ -94,6 +102,7 @@ const searchFields = [
 
 async function load() {
   const current = ++queryId
+  selectedRows.value = []
   loading.value = true
   try {
     const query = { page: page.value, page_size: pageSize.value, ...sort }
@@ -157,6 +166,36 @@ function finishAction() {
 
 function refreshStaleAction() {
   finishAction()
+  showErrorDialog('单据已更新，请确认最新状态后重新操作')
+}
+
+function selectBatchAction(action: 'approve' | 'unaudit') {
+  if (!selectedRows.value.length) return
+  if (selectedRows.value.length > 100) {
+    showErrorDialog('单次最多操作 100 张单据，请调整选择')
+    return
+  }
+  const invalid = selectedRows.value.filter(row => !canRunBillAction(action, row))
+  if (invalid.length) {
+    showErrorDialog(`以下单据当前状态不允许${action === 'approve' ? '审核' : '反审核'}：${invalid.map(row => row.bill_no).join('、')}。`)
+    return
+  }
+  batchTargets.value = [...selectedRows.value]
+  batchAction.value = action
+}
+
+function closeBatchAction() {
+  batchTargets.value = []
+  batchAction.value = null
+}
+
+function finishBatchAction() {
+  closeBatchAction()
+  void load()
+}
+
+function refreshStaleBatchAction() {
+  finishBatchAction()
   showErrorDialog('单据已更新，请确认最新状态后重新操作')
 }
 

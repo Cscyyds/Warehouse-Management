@@ -100,7 +100,7 @@ const DEP_PROD_SUMMARY = ['perm_api_sales_product_summary', 'perm_api_sales_prod
 // ── 批量导入任务查询（导入改异步后新增，每类 2 码；归属各自宿主页面，非跨页 deps）──
 const IMPORT_TASK_EMP = ['perm_api_emp_import_task_list', 'perm_api_emp_import_task_detail']
 const IMPORT_TASK_CRM = ['perm_api_crm_import_task_list', 'perm_api_crm_import_task_detail']
-const IMPORT_TASK_PROD = ['perm_api_prod_import_task_list', 'perm_api_prod_import_task_detail']
+const IMPORT_TASK_PROD = ['perm_api_prod_import_task_list', 'perm_api_prod_import_task_detail', 'perm_prod_position_import']
 const IMPORT_TASK_SUPPLIER = ['perm_api_pur_supplier_task_list', 'perm_api_pur_supplier_task_detail']
 const IMPORT_TASK_PUR_ORDER = ['perm_api_pur_import_task_list', 'perm_api_pur_import_task_detail']
 const IMPORT_TASK_SALES_ORDER = ['perm_api_sales_import_task_list', 'perm_api_sales_import_task_detail']
@@ -191,7 +191,7 @@ const PROD_EXT_ITEM_NO_WRITE = ['perm_api_prod_ext_item_no_import']
 
 // ── 仓库管理 ────────────────────────────────────────────────────
 const WMS_LOCATION_VIEW = ['perm_api_wms_search_location', 'perm_api_wms_detail_location']
-const WMS_LOCATION_WRITE = ['perm_api_wms_create_location', 'perm_api_wms_update_location', 'perm_api_wms_delete_location', 'perm_api_wms_location_delete_preview']
+const WMS_LOCATION_WRITE = ['perm_api_wms_create_location', 'perm_api_wms_update_location', 'perm_api_wms_delete_location', 'perm_api_wms_location_delete_preview', 'perm_wms_warehouse_import', 'perm_wms_location_import']
 
 // 仓库档案接口（tenant-warehouses）由库位管理页承载（仓库树/增删改/迁移/关联查询），无独立仓库页面
 const WMS_WAREHOUSE_PERMS = ['perm_api_wms_create_warehouse', 'perm_api_wms_delete_warehouse', 'perm_api_wms_update_warehouse', 'perm_api_wms_detail_warehouse', 'perm_api_wms_query_warehouse', 'perm_api_wms_search_warehouse', 'perm_api_wms_migrate_warehouse', 'perm_api_wms_warehouse_delete_preview', 'perm_api_wms_association_query']
@@ -203,7 +203,7 @@ const WMS_CONSOLIDATION_VIEW = ['perm_api_wms_query_distribution', 'perm_api_wms
 const WMS_CONSOLIDATION_WRITE = ['perm_api_wms_create_distribution', 'perm_api_wms_update_distribution', 'perm_api_wms_delete_distribution']
 
 const WMS_PLASTIC_VIEW = ['perm_api_wms_query_plastic_box', 'perm_api_wms_search_plastic_box', 'perm_api_wms_detail_plastic_box']
-const WMS_PLASTIC_WRITE = ['perm_api_wms_create_plastic_box', 'perm_api_wms_update_plastic_box', 'perm_api_wms_delete_plastic_box', 'perm_api_wms_import_plastic_box']
+const WMS_PLASTIC_WRITE = ['perm_api_wms_create_plastic_box', 'perm_api_wms_update_plastic_box', 'perm_api_wms_delete_plastic_box', 'perm_api_wms_import_plastic_box', 'perm_wms_box_position_import']
 
 // 位置管理（原绑定关系台账，只读，2026-09-29 批次，按钮挂 menu_wms）
 const WMS_BINDING_VIEW = ['perm_api_wms_binding_list', 'perm_api_wms_binding_search']
@@ -304,7 +304,7 @@ const FIN_OTHER_PAYMENT_WRITE = ['perm_api_fin_create_other_payment', 'perm_api_
 
 // ── 配送管理（发货/物流/司机/车辆）───────────────────────────────
 const DEL_TASK_VIEW = ['perm_api_del_list_task', 'perm_api_del_detail_task', 'perm_api_del_scan_list', 'perm_api_del_eligible_orders', 'perm_api_del_order_detail']
-const DEL_TASK_WRITE = ['perm_api_del_create_task', 'perm_api_del_update_task', 'perm_api_del_cancel_task', 'perm_api_del_delete_load', 'perm_api_del_scan_load', 'perm_api_nav_driving_route', 'perm_api_del_operate']
+const DEL_TASK_WRITE = ['perm_api_del_create_task', 'perm_api_del_update_task', 'perm_api_del_cancel_task', 'perm_api_del_delete_load', 'perm_api_del_scan_load', 'perm_api_nav_driving_route', 'perm_api_del_operate', 'perm_del_origin_query', 'perm_del_act_attach_orders', 'perm_del_act_detach_order', 'perm_del_act_confirm_load', 'perm_del_act_unconfirm_load', 'perm_del_act_refresh_source', 'perm_del_act_set_waybill', 'perm_del_act_start_loading', 'perm_del_act_complete_loading', 'perm_del_act_reopen_loading', 'perm_del_act_depart', 'perm_del_act_finish', 'perm_del_act_cancel']
 
 const LGST_VIEW = ['perm_api_lgst_query', 'perm_api_lgst_search', 'perm_api_lgst_detail']
 const LGST_WRITE = ['perm_api_lgst_bind_carrier', 'perm_api_lgst_cancel', 'perm_api_lgst_create', 'perm_api_lgst_eligible_orders']

@@ -49,6 +49,9 @@
               </el-button>
             </slot>
           </div>
+          <div v-if="$slots['actions-end']" class="toolbar-end">
+            <slot name="actions-end" />
+          </div>
         </div>
       </div>
       <div v-if="filterVisible" class="filter-row">
@@ -1090,6 +1093,47 @@ defineExpose({ setTreeCurrentKey, expandTreeToKey, treePanelRef })
 .list-template :deep(.el-table__header-wrapper th.draggable-business-column:active) { cursor: grabbing; }
 .list-template :deep(.col-drag-ghost) { opacity: 0.4; background: var(--el-color-primary-light-7, #c6e2ff) !important; }
 
+/* 操作密集的资料页：标题、操作、查询分层，按面板实际宽度换行。 */
+.organized-toolbar .panel-header.is-split {
+  flex-direction: column;
+  flex-wrap: nowrap;
+  align-items: stretch;
+  gap: 16px;
+  margin-bottom: 16px;
+}
+.organized-toolbar .panel-header h3 { margin: 0; line-height: 1.4; }
+.organized-toolbar .panel-header.is-split .toolbar-row {
+  flex-basis: auto;
+  min-width: 0;
+  width: 100%;
+  justify-content: flex-start;
+  align-items: flex-start;
+  gap: 16px;
+  margin-bottom: 0;
+}
+.organized-toolbar .toolbar-end { display: flex; flex: none; }
+.organized-toolbar .toolbar-actions {
+  flex: 1;
+  min-width: 0;
+  max-width: 100%;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+}
+.organized-toolbar .toolbar-actions :deep(.el-button) { margin-left: 0; }
+.organized-toolbar .toolbar-actions > :deep(*) { flex-shrink: 0; max-width: 100%; }
+.organized-toolbar .filter-row {
+  padding-top: 16px;
+  border-top: 1px solid var(--border-light);
+}
+.organized-toolbar .filter-row :deep(.el-form--inline) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 16px;
+}
+.organized-toolbar .filter-row :deep(.el-form-item) { margin: 0; }
+
 /* ── 响应式：小屏筛选区换行、面板间距收紧 ── */
 @media (max-width: 960px) {
   .list-content-panel { margin-left: 0; }
@@ -1112,5 +1156,10 @@ defineExpose({ setTreeCurrentKey, expandTreeToKey, treePanelRef })
   .panel-header.is-split { flex-direction: column; flex-wrap: nowrap; align-items: flex-start; gap: 6px; margin-bottom: 0; }
   .panel-header .toolbar-row,
   .panel-header.is-split .toolbar-row { flex-basis: auto; width: 100%; justify-content: flex-start; margin-bottom: 6px; }
+}
+@media (max-width: 600px) {
+  .organized-toolbar .panel-header.is-split .toolbar-row { flex-direction: column; align-items: stretch; }
+  .organized-toolbar .toolbar-end { order: -1; align-self: flex-end; }
+  .organized-toolbar .toolbar-actions { flex: auto; width: 100%; }
 }
 </style>

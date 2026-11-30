@@ -1,5 +1,5 @@
 <template>
-  <div ref="detailPageRoot" class="add-template-page" :class="{ 'supplier-form': config?.type === 'purchaseSupplier' }">
+  <div ref="detailPageRoot" class="add-template-page" :class="{ 'supplier-form': config?.type === 'purchaseSupplier' }" @detail-validation="handleDetailValidation">
     <div class="page-header">
       <div class="page-header-left">
         <el-icon class="back-icon" @click="handleCancel"><ArrowLeft /></el-icon>
@@ -348,6 +348,7 @@
                   </el-form-item>
                 </el-col>
                 <el-col v-if="field.type === 'dynamic-table'" :span="24" :key="'dt-' + field.key">
+                  <el-alert v-if="detailValidation?.field === field.key && dynamicTableData[field.key]?.length" :title="detailValidation.message" type="error" show-icon :closable="false" class="detail-validation-summary" />
                   <el-form-item :label="field.label" :class="{ 'wms-required-mark': getRequiredMark(field) === true }">
                     <!-- 采购订单：明细涉及多个供应商时，条件出现供应商拆分提示条（按钮在表格下方的「新增产品明细」旁）。
                          仅新增态出现——只读详情不可操作；编辑已有单时拆分会产生新单，语义混乱 -->
@@ -386,7 +387,7 @@
                         <template v-else>
                           <el-table :data-detail-field="field.key" :cell-class-name="({ column }: any) => 'detail-col-' + (column.columnKey || '')" :data="dynamicTableData[field.key]" :class="{ 'detail-items-table': field.key === 'items', 'wms-detail-items': field.key === 'items' }" :max-height="field.key === 'items' ? 560 : undefined" border size="small" style="width:100%">
                             <el-table-column v-if="field.showIndex" type="index" label="序号" width="60" align="center" />
-                            <el-table-column v-for="col in visibleTableColumns(field)" :key="col.key" :column-key="col.key" :fixed="field.key === 'items' && (col.key === 'product_name' || (!isTabletDown && col.key === 'product_code')) ? 'left' : undefined" :show-overflow-tooltip="field.key === 'items' && col.type === 'display'" :width="isFlexibleFinanceItems(field) ? undefined : detailColumnWidth(field, col)" :min-width="isFlexibleFinanceItems(field) ? detailColumnWidth(field, col) : undefined" :align="isDetailNumber(field, col) ? 'right' : undefined" :class-name="isDetailNumber(field, col) ? 'detail-number-cell' : undefined">
+                            <el-table-column v-for="col in visibleTableColumns(field)" :key="col.key" :column-key="col.key" :fixed="field.key === 'items' && (col.key === 'product_name' || (!isTabletDown && col.key === 'product_code')) ? 'left' : undefined" :show-overflow-tooltip="field.key === 'items' && col.type === 'display'" :min-width="detailColumnWidth(field, col)" :align="isDetailNumber(field, col) ? 'right' : undefined" :class-name="isDetailNumber(field, col) ? 'detail-number-cell' : undefined">
                               <template #header>
                                 <!-- required 列表头带红星，与 el-form 必填标记视觉一致 -->
                                 <span><span v-if="col.required && !isTableCellDisabled(field, col)" class="required-col-star">*</span>{{ col.label }}<span v-if="!isReadonly && isTableCellDisabled(field, col) && sensitiveForm.binding?.fields[`${field.key}[].${col.key}`]">（只读）</span></span>
@@ -420,15 +421,13 @@
                                 <span v-else-if="col.type === 'computed'" class="table-cell-display">{{ computedCellText(col, row) }}</span>
                               </template>
                             </el-table-column>
+                            <el-table-column v-if="config?.type === 'purchaseReturn'" fixed="right" label="冲减状态" :width="220" align="center">
+                              <template #default="{ row }">
+                                <PurchaseReturnDeductionStatus :row="row" :editable="canMutateTable(field.key)" @select="openDeductionDialog(row)" @records="openDeductionRecords(row)" />
+                              </template>
+                            </el-table-column>
                             <el-table-column fixed="right" v-if="canMutateTable(field.key)" label="操作" :width="global_opt_width" align="center">
                               <template #default="{ row, $index }">
-                                <template v-if="config?.type === 'purchaseReturn'">
-                                  <el-tag v-if="getDeductionStatusText(row) === '无需冲减'" type="info" size="small">无需冲减</el-tag>
-                                  <el-tag v-else-if="getDeductionStatusText(row) === '已补足'" type="success" size="small">已补足</el-tag>
-                                  <el-button v-else text type="warning" size="small" @click="openDeductionDialog(row)">选择冲减</el-button>
-                                  <el-button v-if="getDeductionStatusText(row) === '已补足'" text type="primary" size="small" @click="openDeductionDialog(row)">调整</el-button>
-                                  <el-button v-if="row.purchase_return_item_id" text type="info" size="small" @click="openDeductionRecords(row)">记录</el-button>
-                                </template>
                                 <el-button text type="danger" size="small" :icon="Delete" @click="removeDynamicRow(field.key, $index)" />
                               </template>
                             </el-table-column>
@@ -522,7 +521,17 @@
       <PendingReceiptSelectDialog v-model="tableDialogVisible.pendingReceipt" :supplier-id="formData.supplier_id || ''" @confirm="onPendingReceiptConfirm" />
       <PendingReturnSelectDialog v-model="tableDialogVisible.pendingReturn" :supplier-id="formData.supplier_id || ''" :return-type="getPurchaseReturnType()" @confirm="onPendingReturnConfirm" />
       <UnpaidOrderSelectDialog v-model="tableDialogVisible.unpaidOrder" :supplier-id="formData.supplier_id || ''" :exclude-order-ids="getExistingUnpaidOrderIds()" @confirmMultiple="onUnpaidOrdersConfirm" />
+      <!-- 月结付款明细：锁定月结采购订单（settlement_type 固定 MONTHLY） -->
+      <UnpaidOrderSelectDialog v-model="tableDialogVisible.monthlyUnpaidOrder" monthly-only :supplier-id="formData.supplier_id || ''" :exclude-order-ids="getExistingUnpaidOrderIds()" @confirmMultiple="onMonthlyUnpaidOrdersConfirm" />
       <SalesOrderSelectDialog v-model="tableDialogVisible.salesOrderForItems" :customer-id="formData.customer_id || ''" @confirm="onSalesOrderForItemsConfirm" />
+      <!-- 月结收款明细：锁定月结销售订单（settlement_type 固定 MONTHLY） -->
+      <MonthlySalesOrderSelectDialog v-model="tableDialogVisible.monthlySalesOrderForItems" :customer-id="formData.customer_id || ''" @confirm="onMonthlySalesOrderForItemsConfirm" />
+      <!-- 预付款/预收款明细：表格内直接选供应商/客户加行 -->
+      <SupplierSelectDialog v-model="tableDialogVisible.supplierRow" :multiple="true" :exclude-ids="getExistingSupplierRowIds()" @confirmMultiple="onSupplierRowsConfirm" />
+      <CustomerSelectDialog v-model="tableDialogVisible.customerRow" :multiple="true" @confirmMultiple="onCustomerRowsConfirm" />
+      <!-- 月结退货抵扣明细：选采购退货单 / 销售退货单加行 -->
+      <PurchaseReturnSelectDialog v-model="tableDialogVisible.purchaseReturn" :multiple="true" @confirmMultiple="onPurchaseReturnRowsConfirm" />
+      <SalesReturnSelectDialog v-model="tableDialogVisible.salesReturn" :customer-id="formData.customer_id || ''" settlement-type="MONTHLY" @confirm="onSalesReturnRowConfirm" />
       <SalesReturnItemSelectDialog v-model="tableDialogVisible.salesReturnItem" :customer-id="formData.customer_id || ''" :locked-sales-order-id="salesReturnLockedOrderId" @confirm="onSalesReturnItemsConfirm" />
       <NoOrderProductSelectDialog
         v-model="tableDialogVisible.noOrderProduct"
@@ -573,6 +582,11 @@
 
 <script setup lang="ts">
 import { focusDetailCell, focusFirstDetailEditor } from '@/utils/detailTableInteraction'
+
+const detailValidation = ref<{ field: string; message: string } | null>(null)
+function handleDetailValidation(event: Event) {
+  detailValidation.value = (event as CustomEvent).detail
+}
 import { confirmAction } from '@/utils/actionDialog'
 import { showErrorDialog } from '@/utils/errorFeedback'
 import { getProductMaintenancePolicy } from '@/api/modules/product'
@@ -601,6 +615,7 @@ import CustomerSelectDialog from '@/views/customer/CustomerSelectDialog.vue'
 import PurchaseOrderSelectDialog from '@/views/finance/PurchaseOrderSelectDialog.vue'
 import PurchaseReturnSelectDialog from '@/views/finance/PurchaseReturnSelectDialog.vue'
 import SalesOrderSelectDialog from '@/views/sales/SalesOrderSelectDialog.vue'
+import MonthlySalesOrderSelectDialog from '@/views/sales/MonthlySalesOrderSelectDialog.vue'
 import ProductSelectDialog from '@/views/product/ProductSelectDialog.vue'
 import ProductUnitSelectDialog from '@/views/product/ProductUnitSelectDialog.vue'
 import ProductExternalItemNoPanel from '@/views/product/ProductExternalItemNoPanel.vue'
@@ -635,6 +650,8 @@ import UnpaidOrderSelectDialog from '@/views/finance/UnpaidOrderSelectDialog.vue
 import SalesReturnItemSelectDialog from '@/views/sales/SalesReturnItemSelectDialog.vue'
 import SalesReturnSelectDialog from '@/views/sales/SalesReturnSelectDialog.vue'
 import ReturnDetailTable from '@/views/sales/ReturnDetailTable.vue'
+import PurchaseReturnDeductionStatus from '@/views/purchase/PurchaseReturnDeductionStatus.vue'
+import { isSavedPurchaseReturnItem, getRequiredPurchaseReturnDeductionQty as getRequiredDeductionQty } from '@/utils/purchaseReturnDeduction'
 const route = useRoute()
 // 每个 keep-alive 标签固定自己的业务身份，避免切换另一张表单改变本页配置和主键。
 const formQuery = { ...route.query }
@@ -652,7 +669,7 @@ const dynamicTableData = reactive<Record<string, any[]>>({})
 const suffixDropdownVisible = reactive<Record<string, boolean>>({})
 const dialogVisible = reactive<Record<string, boolean>>({})
 const dialogFieldKey = ref<string>('')
-const tableDialogVisible = reactive<Record<string, boolean>>({ product: false, unit: false, pendingReceipt: false, pendingReturn: false, unpaidOrder: false, salesOrderForItems: false, salesReturnItem: false, noOrderProduct: false, supplier: false })
+const tableDialogVisible = reactive<Record<string, boolean>>({ product: false, unit: false, pendingReceipt: false, pendingReturn: false, unpaidOrder: false, monthlyUnpaidOrder: false, salesOrderForItems: false, monthlySalesOrderForItems: false, salesReturnItem: false, noOrderProduct: false, supplier: false, supplierRow: false, customerRow: false, purchaseReturn: false, salesReturn: false })
 const tableDialogCtx = ref<{ fieldKey: string; col: any; row: any } | null>(null)
 /** 「添加无来源单据产品」弹窗上下文：由哪个明细表格触发、走销售还是采购口径、是否按供应商过滤 */
 const noOrderCtx = ref<{ fieldKey: string; scene: 'sales' | 'purchase'; supplierFilter: boolean } | null>(null)
@@ -1367,10 +1384,13 @@ function isFieldDisabled(field: FieldConfig): boolean {
  */
 function resolveFieldOptions(field: FieldConfig): { label: string; value: string | number }[] {
   const options = fieldOptions[field.key] ?? field.options ?? []
-  if (!isEdit.value || !field.fallbackLabelKey) return options
+  if (!isEdit.value) return options
   const current = formData[field.key]
   if (current === undefined || current === null || current === '') return options
   if (options.some(opt => String(opt.value) === String(current))) return options
+  const valueLabel = field.valueLabels?.[String(current)]
+  if (valueLabel) return [...options, { label: valueLabel, value: current as string | number }]
+  if (!field.fallbackLabelKey) return options
   const fallbackLabel = formData[field.fallbackLabelKey]
   if (fallbackLabel === undefined || fallbackLabel === null || fallbackLabel === '') return options
   return [...options, { label: String(fallbackLabel), value: current as string | number }]
@@ -1393,12 +1413,14 @@ function getFieldHint(field: FieldConfig): string {
  * 各场景的行金额依赖字段不同，按列归属补齐即可（读不存在的键无副作用）。
  */
 function computedCellText(col: { key: string; compute?: (row: Record<string, any>) => number | string }, row: Record<string, any>): string {
-  // 金额类列（采购/销售的单价×数量、行赠送）统一依赖这四个字段
+  // 金额类列（采购/销售的单价×数量、行赠送、预付款/预收款实付合计）统一依赖这些字段
   if (/amount|total|gift|discount|price|qty/i.test(col.key)) {
     // eslint-disable-next-line no-unused-expressions
     void [row.purchase_price, row.qty, row.amount, row.payable_amount,
       row.payable_unit_price, row.line_use_gift_amount, row.sale_price, row.discount_price,
-      row.line_sales_amount, row.line_receivable_amount, row.tax_rate, row.use_gift_amount]
+      row.line_sales_amount, row.line_receivable_amount, row.tax_rate, row.use_gift_amount,
+      // 预付款/预收款明细：实付/实收 = 预付(预收) + 赠送
+      row.prepayment_amount, row.gift_amount]
   }
   const value = typeof col.compute === 'function' ? col.compute(row) : row[col.key]
   return value === null || value === undefined || value === '' ? '-' : String(value)
@@ -1546,10 +1568,6 @@ async function validateDetailInputs() {
 /** 明细列按业务字段识别数值，日期/编号/状态不参与数字对齐。 */
 function isDetailNumber(field: FieldConfig, col: { key: string }) {
   return field.key === 'items' && /(^|_)(qty|quantity|price|amount|balance|total|rate)(_|$)/.test(col.key)
-}
-
-function isFlexibleFinanceItems(field: FieldConfig) {
-  return field.key === 'items' && (config.value?.type === 'paymentOrder' || config.value?.type === 'collectionReceipt')
 }
 
 function detailColumnWidth(field: FieldConfig, col: { key: string; width?: number; type?: string }) {
@@ -2378,6 +2396,35 @@ function addDynamicRow(key: string, field?: any) {
       tableDialogVisible.unpaidOrder = true
     } else if (field.addDialogType === 'sales-order') {
       tableDialogVisible.salesOrderForItems = true
+    } else if (field.addDialogType === 'monthly-unpaid-order') {
+      // 月结付款明细：供应商为月结供应商，选单弹窗内部固定 settlement_type=MONTHLY
+      if (!formData.supplier_id) {
+        ElMessage.warning('请先选择供应商')
+        return
+      }
+      tableDialogVisible.monthlyUnpaidOrder = true
+    } else if (field.addDialogType === 'monthly-sales-order') {
+      if (!formData.customer_id) {
+        ElMessage.warning('请先选择客户')
+        return
+      }
+      tableDialogVisible.monthlySalesOrderForItems = true
+    } else if (field.addDialogType === 'supplier') {
+      tableDialogVisible.supplierRow = true
+    } else if (field.addDialogType === 'customer') {
+      tableDialogVisible.customerRow = true
+    } else if (field.addDialogType === 'purchase-return') {
+      if (!formData.supplier_id) {
+        ElMessage.warning('请先选择供应商')
+        return
+      }
+      tableDialogVisible.purchaseReturn = true
+    } else if (field.addDialogType === 'sales-return') {
+      if (!formData.customer_id) {
+        ElMessage.warning('请先选择客户')
+        return
+      }
+      tableDialogVisible.salesReturn = true
     } else if (field.addDialogType === 'sales-return-item') {
       if (!formData.customer_id) {
         ElMessage.warning('请先选择客户')
@@ -2430,6 +2477,142 @@ function onSalesOrderForItemsConfirm(order: any) {
     receivable_amount: order.receivable_amount || order.total_sales_amount || '0',
     collection_amount: order.receivable_amount || '0'
   })
+}
+
+/** 月结付款明细加行：与本单已选采购订单去重，金额取后端待付额（不用应付总额） */
+function onMonthlyUnpaidOrdersConfirm(orders: any[]) {
+  const ctx = tableDialogCtx.value
+  if (!ctx) return
+  if (!dynamicTableData[ctx.fieldKey]) dynamicTableData[ctx.fieldKey] = []
+  const existing = dynamicTableData[ctx.fieldKey]
+  let skipped = 0
+  orders.forEach(order => {
+    if (existing.some((r: any) => r.purchase_order_id === order.purchase_order_id)) { skipped++; return }
+    existing.push({
+      purchase_order_id: order.purchase_order_id,
+      order_no: order.order_no,
+      payment_method_display: order.payment_method_display,
+      pending_payable_amount: order.pending_payable_amount,
+      payment_amount: order.pending_payable_amount
+    })
+  })
+  if (skipped > 0) ElMessage.warning(`已跳过 ${skipped} 条已存在的采购订单`)
+  tableDialogCtx.value = null
+}
+
+/** 月结收款明细加行：金额取待收额，不伪造零值 */
+function onMonthlySalesOrderForItemsConfirm(order: any) {
+  const ctx = tableDialogCtx.value
+  if (!ctx) return
+  if (!dynamicTableData[ctx.fieldKey]) dynamicTableData[ctx.fieldKey] = []
+  const existing = dynamicTableData[ctx.fieldKey]
+  if (existing.some((r: any) => r.sales_order_id === order.sales_order_id)) {
+    ElMessage.warning('该销售订单已在列表中')
+    tableDialogCtx.value = null
+    return
+  }
+  existing.push({
+    sales_order_id: order.sales_order_id,
+    order_no: order.sales_order_no,
+    order_amount: order.receivable_amount ?? '0',
+    pending_receivable_amount: order.pending_receivable_amount ?? '',
+    receipt_amount: order.pending_receivable_amount ?? ''
+  })
+  tableDialogCtx.value = null
+}
+
+/** 预付款明细：表格内已选供应商（用于选择弹窗去重） */
+function getExistingSupplierRowIds(): string[] {
+  const ctx = tableDialogCtx.value
+  if (!ctx) return []
+  return (dynamicTableData[ctx.fieldKey] || []).map((r: any) => r.supplier_id).filter(Boolean)
+}
+
+/** 预付款明细加行：按供应商去重；金额留空由用户填写，实付=预付+赠送实时计算 */
+function onSupplierRowsConfirm(suppliers: any[]) {
+  const ctx = tableDialogCtx.value
+  if (!ctx) return
+  if (!dynamicTableData[ctx.fieldKey]) dynamicTableData[ctx.fieldKey] = []
+  const existing = dynamicTableData[ctx.fieldKey]
+  let skipped = 0
+  suppliers.forEach(supplier => {
+    if (existing.some((r: any) => r.supplier_id === supplier.supplier_id)) { skipped++; return }
+    existing.push({
+      supplier_id: supplier.supplier_id,
+      supplier_name: supplier.supplier_name || '',
+      supplier_bank_account: supplier.bank_account || '',
+      supplier_bank_name: supplier.bank_name || '',
+      actual_amount: '',
+      prepayment_amount: '',
+      gift_amount: '0',
+      remark: ''
+    })
+  })
+  if (skipped > 0) ElMessage.warning(`已跳过 ${skipped} 个已关联的供应商`)
+  tableDialogCtx.value = null
+}
+
+/** 预收款明细加行：按客户去重，actual_amount 由后端 = 预收 + 赠送 */
+function onCustomerRowsConfirm(customers: any[]) {
+  const ctx = tableDialogCtx.value
+  if (!ctx) return
+  if (!dynamicTableData[ctx.fieldKey]) dynamicTableData[ctx.fieldKey] = []
+  const existing = dynamicTableData[ctx.fieldKey]
+  let skipped = 0
+  customers.forEach(customer => {
+    if (existing.some((r: any) => r.customer_id === customer.customer_id)) { skipped++; return }
+    existing.push({
+      customer_id: customer.customer_id,
+      customer_name: customer.customer_name || '',
+      prepayment_amount: '',
+      gift_amount: '0',
+      remark: ''
+    })
+  })
+  if (skipped > 0) ElMessage.warning(`已跳过 ${skipped} 个已关联的客户`)
+  tableDialogCtx.value = null
+}
+
+/** 月结付款「退货抵扣明细」加行：按退货单去重 */
+function onPurchaseReturnRowsConfirm(items: any[]) {
+  const ctx = tableDialogCtx.value
+  if (!ctx) return
+  if (!dynamicTableData[ctx.fieldKey]) dynamicTableData[ctx.fieldKey] = []
+  const existing = dynamicTableData[ctx.fieldKey]
+  let skipped = 0
+  items.forEach(item => {
+    if (existing.some((r: any) => r.purchase_return_id === item.purchase_return_id)) { skipped++; return }
+    existing.push({
+      purchase_return_id: item.purchase_return_id,
+      return_no: item.return_no || '',
+      return_amount: item.return_amount ?? '0',
+      actual_credit_adjust_amount: '',
+      remark: ''
+    })
+  })
+  if (skipped > 0) ElMessage.warning(`已跳过 ${skipped} 条已存在的退货单`)
+  tableDialogCtx.value = null
+}
+
+/** 月结收款「退货抵扣明细」加行：按销售退货单去重 */
+function onSalesReturnRowConfirm(item: any) {
+  const ctx = tableDialogCtx.value
+  if (!ctx) return
+  if (!dynamicTableData[ctx.fieldKey]) dynamicTableData[ctx.fieldKey] = []
+  const existing = dynamicTableData[ctx.fieldKey]
+  if (existing.some((r: any) => r.sales_return_id === item.sales_return_id)) {
+    ElMessage.warning('该退货单已在列表中')
+    tableDialogCtx.value = null
+    return
+  }
+  existing.push({
+    sales_return_id: item.sales_return_id,
+    return_no: item.return_no || '',
+    return_amount: item.return_amount ?? '0',
+    actual_credit_adjust_amount: '',
+    remark: ''
+  })
+  tableDialogCtx.value = null
 }
 
 function onSalesReturnItemsConfirm(items: any[]) {
@@ -2535,14 +2718,8 @@ function onPendingReturnConfirm(items: Array<{ purchase_order_id: string; purcha
   tableDialogCtx.value = null
 }
 
-function getRequiredDeductionQty(row: any): number {
-  if (!row) return 0
-  const returnQty = Number(row.return_qty) || 0
-  const remaining = Number(row.remaining) || 0
-  return Math.max(returnQty - remaining, 0)
-}
-
 function openDeductionDialog(row: any) {
+  if (isSavedPurchaseReturnItem(row) || !canMutateTable('items')) return
   if (!row.purchase_order_item_id) {
     showErrorDialog('当前明细缺少采购明细ID，无法选择冲减')
     return
@@ -2564,19 +2741,6 @@ function openDeductionRecords(row: any) {
   }
   deductionRecordsItemId.value = row.purchase_return_item_id
   deductionRecordsDialogVisible.value = true
-}
-
-function getDeductionStatusText(row: any): string {
-  // 无采购订单明细：后端禁止入库冲减，恒为无需冲减（超量由后端库存校验拦截）
-  if (!String(row?.purchase_order_item_id || '').trim()) return '无需冲减'
-  const returnQty = Number(row.return_qty) || 0
-  const remaining = Number(row.remaining) || 0
-  if (returnQty <= remaining) return '无需冲减'
-  const deductions: any[] = row.receipt_item_deductions || []
-  const total = deductions.reduce((sum: number, d: any) => sum + (Number(d.deduction_qty) || 0), 0)
-  const required = returnQty - remaining
-  if (total >= required) return '已补足'
-  return '待补冲减'
 }
 
 async function removeDynamicRow(key: string, index: number) {
@@ -2672,6 +2836,23 @@ async function removeDynamicRow(key: string, index: number) {
       ElMessage.success('删除成功')
       return
     }
+    // ===== 配置驱动的明细删除 =====
+    // 预付款/预收款/月结付款/月结收款的明细都有独立 delete 接口，由字段配置声明
+    // deleteByIdKey + deleteById。先删后端再删前端行：接口失败时保留该行，
+    // 避免「页面已删、重进编辑页明细复活」。
+    if (isEdit.value && key) {
+      const field = config.value?.tabs.flatMap(t => t.fields)
+        .find(f => f.type === 'dynamic-table' && f.key === key)
+      const idKey = field?.deleteByIdKey
+      const deleteRemote = field?.deleteById
+      const itemId = String(row?.[idKey || ''] || '').trim()
+      if (idKey && deleteRemote && itemId) {
+        await deleteRemote(itemId)
+        dynamicTableData[key]?.splice(index, 1)
+        ElMessage.success('删除成功')
+        return
+      }
+    }
     // 无编辑态删除接口的场景：仅删除前端行（新增态行没有后端记录，走这里）
     dynamicTableData[key]?.splice(index, 1)
   } catch {}
@@ -2764,6 +2945,7 @@ function applyDetailFields(data: Record<string, any>) {
 }
 
 function handleReset() {
+  detailValidation.value = null
   if (submitting.value || loading.value) return
   if (sensitiveForm.binding && isEdit.value && detailLoaded.value) {
     clearTreePickState()
@@ -2929,6 +3111,11 @@ async function handleSubmit() {
         activeTab.value = String(tab)
         await nextTick()
         focusDetailCell(detailPageRoot.value?.querySelector('[data-detail-field="items"]'), err.detailError.row, err.detailError.key, err.message)
+        // 明细错误直接在对应表格上方展示，避免通用失败弹窗遮住提示。
+        detailValidation.value = { field: 'items', message: err.message }
+        await nextTick()
+        detailPageRoot.value?.querySelector('.detail-validation-summary')?.scrollIntoView({ block: 'center', behavior: 'smooth' })
+        return
       }
     }
     if (localStorage.getItem('token') !== formSession) return
@@ -2941,6 +3128,7 @@ async function handleSubmit() {
 }
 
 function initFormDefaults() {
+  detailValidation.value = null
   if (!config.value) return
   config.value.tabs.forEach(tab => {
     tab.fields.forEach(field => {
