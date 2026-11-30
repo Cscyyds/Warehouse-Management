@@ -11,3 +11,7 @@ wms-vue3/.env.development
 admin-web/dist/assets/AccessResourcesView-3_Q9zfol.css
 admin-web/dist/assets/AccessResourcesView-3_Q9zfol.css
 admin-web/dist/assets/AccessResourcesView-3_Q9zfol.css
+
+# wms-vue3/tmp 下的一次性验证产物（临时构建输出、测试日志），不进版本库
+wms-vue3/tmp/*-build/
+wms-vue3/tmp/*.log

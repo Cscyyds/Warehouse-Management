@@ -1,4 +1,4 @@
-/** Execute the actual SFC setup with real Vue refs/watchers, without copying its state machine. */
+/** Execute the actual SFC setups with real Vue refs/watchers, without copying their state machines. */
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
@@ -22,31 +22,71 @@ function load(url) {
 const catalogues = load(new URL('config/pdfExportOptions.ts', root))
 const snapshots = load(new URL('utils/pdfExport.ts', root))
 const previews = load(new URL('utils/pdfPreview.ts', root))
-const setup = parse(readFileSync(new URL('components/PdfExportDialog.vue', root), 'utf8')).descriptor.scriptSetup.content
-const ast = ts.createSourceFile('dialog.ts', setup, ts.ScriptTarget.Latest, true)
-const body = ast.statements.filter(statement => !ts.isImportDeclaration(statement)).map(statement => statement.getFullText(ast)).join('\n')
-const code = ts.transpileModule(body + '\nreturn { pageOrientation, preview, previewLayers, previewBusy, previewInSync, currentParamsKey, onLayerLoaded, onConfirm, teardownPreview };', {
-  compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS },
-}).outputText
+const printSettings = load(new URL('utils/pdfPrintSettings.ts', root))
+
+function compileSfcSetup(file, exportsList) {
+  const setup = parse(readFileSync(new URL(file, root), 'utf8')).descriptor.scriptSetup.content
+  const ast = ts.createSourceFile(file, setup, ts.ScriptTarget.Latest, true)
+  const body = ast.statements.filter(statement => !ts.isImportDeclaration(statement)).map(statement => statement.getFullText(ast)).join('\n')
+  return ts.transpileModule(body + `\nreturn { ${exportsList.join(', ')} };`, {
+    compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS },
+  }).outputText
+}
+
+const dialogCode = compileSfcSetup('components/PdfExportDialog.vue', [
+  'editorRef', 'initialShownFields', 'ready', 'onConfirm',
+])
+const editorCode = compileSfcSetup('components/PdfExportEditor.vue', [
+  'pageOrientation', 'preview', 'previewLayers', 'previewBusy', 'previewInSync', 'currentParamsKey', 'onLayerLoaded', 'teardownPreview',
+])
 const flush = async () => { await Vue.nextTick(); await new Promise(resolve => setTimeout(resolve, 12)) }
 
 function mount(fetcher, converter) {
   const props = Vue.reactive({ modelValue: true, kind: 'collectionReceipt', billId: 'ID', billNo: 'NO', previewFetcher: fetcher })
   const events = [], stops = []
-  const dependencies = {
-    ...catalogues, ...snapshots, ...previews,
-    ref: Vue.ref, computed: Vue.computed,
-    watch(...args) { const stop = Vue.watch(...args); stops.push(stop); return stop },
-    onBeforeUnmount() {}, defineProps: () => props,
+  let editorExposed = null
+  const watch = (...args) => { const stop = Vue.watch(...args); stops.push(stop); return stop }
+  const dialogDependencies = {
+    ...catalogues, ...snapshots, ...printSettings,
+    ref: Vue.ref, computed: Vue.computed, watch,
+    onBeforeUnmount() {}, onDeactivated() {},
+    defineProps: () => props,
     defineEmits: () => (name, value) => { events.push([name, value]); if (name === 'update:modelValue') props.modelValue = value },
     defineExpose() {},
+    getEffectivePdfPrintSetting: async () => { throw new Error('finance kinds should not fetch order print settings') },
+    showErrorDialog: message => { throw new Error(message) },
+    localStorage: { getItem: () => 'session' },
+  }
+  const dialogState = new Function(...Object.keys(dialogDependencies), dialogCode)(...Object.values(dialogDependencies))
+  const editorProps = Vue.reactive({
+    get modelValue() { return props.modelValue },
+    get kind() { return props.kind },
+    get billId() { return props.billId },
+    get billNo() { return props.billNo },
+    get previewFetcher() { return props.previewFetcher },
+    get initialShownFields() { return dialogState.initialShownFields.value ?? undefined },
+  })
+  const editorDependencies = {
+    ...catalogues, ...snapshots, ...previews,
+    ref: Vue.ref, computed: Vue.computed, watch,
+    onActivated() {}, onDeactivated() {}, onBeforeUnmount() {},
+    defineProps: () => editorProps,
+    defineEmits: () => () => {},
+    defineExpose(exposed) { editorExposed = exposed },
     createPdfPreviewController: options => previews.createPdfPreviewController({ ...options, debounceMs: 0 }),
     fetchWithSafeErrors: async url => ({ blob: async () => new Blob([url]) }),
     blobToPdfDataUrl: converter ?? (async blob => 'data:application/pdf;base64,' + Buffer.from(await blob.text()).toString('base64')),
     setTimeout: callback => setTimeout(callback, 2), clearTimeout,
   }
-  const state = new Function(...Object.keys(dependencies), code)(...Object.values(dependencies))
-  return { ...state, props, events, cleanup() { stops.forEach(stop => stop()); state.teardownPreview() } }
+  const editorState = new Function(...Object.keys(editorDependencies), editorCode)(...Object.values(editorDependencies))
+  dialogState.editorRef.value = editorExposed
+  return {
+    ...editorState,
+    onConfirm: dialogState.onConfirm,
+    props,
+    events,
+    cleanup() { stops.forEach(stop => stop()); editorState.teardownPreview() },
+  }
 }
 
 test('failed new orientation retains the old PDF without falsely marking it current', async () => {
