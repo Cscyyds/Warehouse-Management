@@ -2,7 +2,7 @@
   <el-dialog
     v-model="visible"
     :title="`打印${catalogue?.title || '单据'}`"
-    width="1520px"
+    width="min(1520px, calc(100vw - 32px))"
     top="3vh"
     class="pdf-export-dialog"
     :close-on-click-modal="false"
@@ -15,8 +15,10 @@
       <aside class="pdf-preview">
         <div class="pdf-preview__head">
           <span class="pdf-preview__title">预览</span>
-          <span v-if="previewStale || preview.loading" class="pdf-preview__hint">渲染中…</span>
-          <span v-else-if="preview.error" class="pdf-preview__hint is-error">预览失败</span>
+          <span v-if="preview.error" class="pdf-preview__hint is-error" :title="preview.error">预览失败
+            <el-button v-if="hasAnyLayer" link size="small" :disabled="submitting" @click="retryPreview">重试</el-button>
+          </span>
+          <span v-else-if="previewStale || preview.loading" class="pdf-preview__hint">渲染中…</span>
           <span v-else-if="previewInSync" class="pdf-preview__hint">与下载内容一致</span>
           <span v-else class="pdf-preview__hint">暂无预览</span>
         </div>
@@ -143,6 +145,7 @@
 
 <script setup lang="ts">
 import { fetchWithSafeErrors } from '@/utils/serverErrorDisplay'
+import type { PdfPageOrientation } from '@/api/modules/documentPdf'
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { QuestionFilled, Loading, Document } from '@element-plus/icons-vue'
 import {
@@ -194,6 +197,7 @@ const catalogue = computed(() => getPdfCatalogue(props.kind))
  */
 const shownFields = ref<string[]>([])
 const submitting = ref(false)
+const pageOrientation = ref<PdfPageOrientation>('portrait')
 
 /** 当前勾选数量（用于空态判断等） */
 const shownCount = computed(() => shownFields.value.length)
@@ -293,6 +297,7 @@ function resetState() {
   const cat = catalogue.value
   // 界面「勾选=显示」；默认只勾业务指定的 8 项白名单，其余默认隐藏
   shownFields.value = cat ? defaultShownFields(cat) : []
+  pageOrientation.value = 'portrait'
   submitting.value = false
 }
 
@@ -352,7 +357,7 @@ const previewInSync = computed(() => {
 const previewStale = computed(() => hasAnyLayer.value && !previewInSync.value)
 
 /** 预览忙：请求中或新图未就绪，用于角落提示 */
-const previewBusy = computed(() => preview.value.loading || previewStale.value)
+const previewBusy = computed(() => !preview.value.error && (preview.value.loading || previewStale.value))
 
 /**
  * 给 PDF URL 追加阅读器视图参数。
@@ -375,11 +380,12 @@ function iframeSrc(url: string): string {
 function currentParamsKey(): string {
   const fields = [...hideFields.value].sort().join(',')
   const sections = [...hideSections.value].sort().join(',')
-  return `${props.kind}|${props.billId}|${fields}|${sections}`
+  return `${props.kind}|${props.billId}|${pageOrientation.value}|${fields}|${sections}`
 }
 
 /** 最近一次已发出的请求指纹 */
 let requestedKey = ''
+let lastConvertedUrl = ''
 
 /** 预览控制器：防抖 + 竞态保护 + object URL 回收 */
 let previewController: ReturnType<typeof createPdfPreviewController> | null = null
@@ -396,6 +402,7 @@ function currentPreviewRequest(): PdfPreviewRequest | null {
     billNo: props.billNo,
     hideFields: hideFields.value,
     hideSections: hideSections.value,
+    pageOrientation: pageOrientation.value,
   })
   return snapshotToPreviewRequest(snap)
 }
@@ -432,6 +439,8 @@ function teardownPreview() {
   previewDataUrl.value = ''
   renderedKey.value = ''
   requestedKey = ''
+  lastConvertedUrl = ''
+  previewUrlToken += 1
   previewLayers.value = previewLayers.value.map(() => ({ src: '', visible: false, key: '', loaded: false, token: 0 }))
   activeLayerIndex = 0
 }
@@ -447,9 +456,12 @@ function setupPreview() {
         previewDataUrl.value = ''
         return
       }
+      // Loading/error states carry the old URL. Never relabel that PDF as the new selection.
+      if (state.loading || state.error || state.url === lastConvertedUrl) return
+      lastConvertedUrl = state.url
       const keyAtRender = requestedKey
       void convertPreviewUrl(state.url).then((dataUrl) => {
-        if (!dataUrl) return
+        if (!dataUrl || !props.modelValue || keyAtRender !== currentParamsKey()) return
         pushPreviewLayer(dataUrl, keyAtRender)
       })
     },
@@ -487,6 +499,7 @@ function onLayerLoaded(index: number) {
     if (index !== activeLayerIndex) return
     const current = previewLayers.value[index]
     if (!current || !current.src || current.key !== pendingKey) return
+    if (!props.modelValue || pendingKey !== currentParamsKey()) return
     previewLayers.value = previewLayers.value.map((l, i) => ({ ...l, visible: i === index }))
     renderedKey.value = pendingKey
   }, PREVIEW_RENDER_SETTLE_MS)
@@ -514,7 +527,7 @@ async function convertPreviewUrl(url: string): Promise<string> {
 
 /** 勾选变化 → 触发预览刷新（内部自带防抖） */
 watch(
-  () => [hideFields.value.join(','), hideSections.value.join(',')],
+  () => [hideFields.value.join(','), hideSections.value.join(','), pageOrientation.value],
   () => {
     if (!props.modelValue) return
     refreshPreview()
@@ -584,6 +597,7 @@ function onConfirm() {
     billNo: props.billNo,
     hideFields: [...hideFields.value],
     hideSections: [...hideSections.value],
+    pageOrientation: pageOrientation.value,
   })
   emit('confirm', snapshot)
 }
@@ -604,12 +618,12 @@ defineExpose({ finish, startSubmitting })
 /* 左右两栏：预览占 54%，勾选区自适应；窗口加宽后 PDF 页面渲染得更清楚 */
 .pdf-layout {
   display: grid;
-  grid-template-columns: minmax(560px, 54%) 1fr;
+  grid-template-columns: minmax(400px, 54%) 1fr;
   gap: 16px;
   /* stretch：让两列同高（预览区跟随右侧勾选区的实际高度） */
   align-items: stretch;
   /* 预览需要看整页，高度上限放宽到 84vh */
-  max-height: 84vh;
+  max-height: min(74vh, calc(100vh - 180px));
 }
 .pdf-options {
   min-width: 0;
@@ -617,7 +631,7 @@ defineExpose({ finish, startSubmitting })
   flex-direction: column;
   /* 右栏内容可滚动，高度参与 grid 拉伸计算 */
   overflow-y: auto;
-  max-height: 84vh;
+  max-height: min(74vh, calc(100vh - 180px));
 }
 
 /* 左侧预览：高度由 grid 拉伸，同时保底足够看整页 */
@@ -893,4 +907,10 @@ defineExpose({ finish, startSubmitting })
 .field-fixed__tag { transform: scale(.85); }
 .field-cross-tag { margin-left: 6px; transform: scale(.85); cursor: help; }
 .field-tip { margin-left: 4px; font-size: 15px; color: var(--text-tertiary); cursor: help; }
+@media (max-width: 1000px) {
+  .pdf-layout { grid-template-columns: minmax(0, 1fr); overflow-y: auto; }
+  .pdf-preview { min-height: 30vh; }
+  .pdf-preview__stage { min-height: 24vh; }
+  .pdf-options { max-height: 36vh; }
+}
 </style>

@@ -42,6 +42,25 @@ async function resolveErrorMessage(error: unknown): Promise<string> {
   return message
 }
 
+/** Used by both preview and download so a JSON error can never masquerade as a PDF. */
+export async function ensurePdfBlob(blob: Blob): Promise<Blob> {
+  if (!(blob instanceof Blob)) throw new Error(DEFAULT_ERROR)
+  const head = await readBlobText(blob.slice(0, PDF_MAGIC.length))
+  if (blob.type.includes('application/json') || head !== PDF_MAGIC) {
+    throw new Error(await extractBlobError(blob))
+  }
+  return blob
+}
+
+/** Preview errors stay inline; only the download path displays a toast/dialog. */
+export async function requestPdfPreview(request: () => Promise<Blob>): Promise<Blob> {
+  try {
+    return await ensurePdfBlob(await request())
+  } catch (error) {
+    throw new Error(await resolveErrorMessage(error))
+  }
+}
+
 /** 触发浏览器另存为（文件名由调用方按后端 Content-Disposition 规则拼接） */
 export function saveBlob(blob: Blob, fileName: string): void {
   const url = URL.createObjectURL(blob)
@@ -76,16 +95,15 @@ export async function downloadPdf(options: PdfDownloadOptions): Promise<void> {
     if (options.isCurrent?.() === false) return
     const blob = await request()
     if (options.isCurrent?.() === false) return
-    const head = await readBlobText(blob.slice(0, PDF_MAGIC.length))
-    if (blob.type.includes('application/json') || head !== PDF_MAGIC) {
-      throw new Error(await extractBlobError(blob))
-    }
+    await ensurePdfBlob(blob)
     if (options.isCurrent?.() === false) return
     saveBlob(blob, fileName)
     ElMessage.success(successMessage)
   } catch (error) {
     if (options.isCurrent?.() === false) return
-    showErrorDialog(await resolveErrorMessage(error))
+    const message = await resolveErrorMessage(error)
+    if (options.isCurrent?.() === false) return
+    showErrorDialog(message)
     throw error
   }
 }

@@ -1,3 +1,4 @@
+import { requestDocumentPdf, type PdfRequestOptions } from '@/api/modules/documentPdf'
 import { get, post, toMultipart } from '@/utils/request'
 import type { ApiResponse, RequestConfig } from '@/utils/request'
 
@@ -80,23 +81,7 @@ export function searchCustomerOrderItems(params: Record<string, unknown>) { retu
 // 客户订货单 PDF 下载（返回二进制流，交给 utils/download.ts 保存）
 // silent：拦截器无法解析 Blob 错误体，改由 downloadPdf 解析并提示后端原文案
 // 选项：hide_fields / hide_sections 为可选重复键列表（PDF-EXPORT-20261124114618 批次），
-//       不传 = 与旧行为完全一致；数组序列化仅在本请求局部生效，不改全局规则。
-export function printCustomerOrderPdf(
-  customer_order_id: string,
-  options?: { hide_fields?: string[]; hide_sections?: string[] },
-): Promise<Blob> {
-  return get<Blob>(
-    '/api/v1/tenant-customer-orders/print/pdf',
-    {
-      customer_order_id,
-      ...(options?.hide_fields?.length ? { hide_fields: options.hide_fields } : {}),
-      ...(options?.hide_sections?.length ? { hide_sections: options.hide_sections } : {}),
-    },
-    {
-      responseType: 'blob',
-      silent: true,
-      // 重复标准键：hide_fields=a&hide_fields=b（禁止 hide_fields[] / 逗号串 / JSON 数组）
-      paramsSerializer: { indexes: null },
-    }
-  ) as unknown as Promise<Blob>
+//       不传隐藏参数则保留全部内容；方向默认 auto，数组序列化仅在本请求局部生效。
+export function printCustomerOrderPdf(customer_order_id: string, options?: PdfRequestOptions): Promise<Blob> {
+  return requestDocumentPdf('/api/v1/tenant-customer-orders/print/pdf', 'customer_order_id', customer_order_id, options)
 }

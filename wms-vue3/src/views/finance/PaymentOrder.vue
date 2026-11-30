@@ -71,8 +71,9 @@
             <el-tag :type="statusTagType(row.status)" size="small">{{ statusLabel(row.status) }}</el-tag>
           </template>
         </el-table-column>
-        <el-table-column label="操作" :width="opt_fukuan_width" fixed="right" align="center">
+        <el-table-column label="操作" :width="340" fixed="right" align="center">
           <template #default="{ row }">
+            <el-button v-perm="'GET /api/v1/tenant-finance/payment-orders/print/pdf'" :loading="printingId === row.payment_order_id" link type="primary" size="small" @click="openPdf(row.payment_order_id, row.payment_no)">打印</el-button>
             <el-button v-perm="'POST /api/v1/tenant-finance/payment-orders/update'" link type="primary" size="small" @click="handleEdit(row)">编辑</el-button>
             <el-button v-perm="'GET /api/v1/tenant-finance/payment-orders/detail'" link type="primary" size="small" @click="handleItems(row)">明细</el-button>
             <el-button v-perm="'POST /api/v1/tenant-finance/payment-orders/void'" link type="warning" size="small" @click="handleVoid(row)" :disabled="row.status === 2">作废</el-button>
@@ -87,9 +88,17 @@
     :order="itemDialogOrder"
     @changed="loadData"
   />
+  <PdfExportDialog
+    ref="pdfDialogRef" v-model="pdfDialog.visible" kind="paymentOrder"
+    :bill-id="pdfDialog.billId" :bill-no="pdfDialog.billNo"
+    :preview-fetcher="previewPdf" @confirm="onPdfDialogConfirm"
+  />
+
 </template>
 
 <script setup lang="ts">
+import PdfExportDialog from '@/components/PdfExportDialog.vue'
+import { useFinancePdfExport } from '@/composables/useFinancePdfExport'
 import { onSearchEnter } from '@/utils/searchEnter'
 import { confirmAction } from '@/utils/actionDialog'
 import { ref, reactive, onMounted } from 'vue'
@@ -107,6 +116,8 @@ import { useTableSort } from '@/composables/useTableSort'
 import { formatTableDate } from '@/utils/date'
 import { opt_fukuan_width } from '@/utils/data'
 import PaymentOrderItemDialog from './PaymentOrderItemDialog.vue'
+
+const { pdfDialog, pdfDialogRef, printingId, openPdf, previewPdf, onPdfDialogConfirm } = useFinancePdfExport('paymentOrder')
 
 const router = useRouter()
 const listTemplateRef = ref<any>()

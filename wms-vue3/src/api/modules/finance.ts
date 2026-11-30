@@ -1,8 +1,8 @@
+import { requestDocumentPdf, type PdfRequestOptions } from '@/api/modules/documentPdf'
 /**
  * 模块：财务管理
  * 源接口：08_租客员工_财务管理.md
- * 范围：银行账户（接口1-8）、预付款单（模块E：E1-E11）、科目数据源（A4/A6/A7，供下拉用）
- *   科目管理完整页（A1-A8）、收付款单等暂不接入
+ * 范围：银行账户、科目、普通/月结/预存/其他收付款，以及八类只读PDF下载。
  *
  * 后端契约（已对照接口文档）：
  *   - 银行账户列表/搜索返回 key 为 items（与 product 的 products / purchase 的 purchase_order 命名不同，以联调实际为准）
@@ -13,7 +13,7 @@
  *   - 注意：toMultipart 会过滤空串，故更新接口的"传空串清空"能力本期不实现
  *
  * 预付款单（模块E）契约要点：
- *   - 列表/详情返回结构文档未给示例，类型按推断封装、联调校准
+ *   - 主单与明细类型按现有后端序列化契约封装
  *   - E1 创建时 items 为 JSON 字符串，含 supplier_id/三个金额/supplier 银行信息；三个总金额后端自动算
  *   - E2 更新仅主表，明细用 E9/E10/E11 独立接口
  *   - E5 删文件用 file_type(image/attachment)+file_urls（与月结同、与银行账户分接口不同）
@@ -1933,4 +1933,30 @@ export function searchRefundablePurchaseReturns(params: {
   sort_order?: string
 }, config?: RequestConfig): Promise<ApiResponse<RefundablePurchaseReturnListResponse>> {
   return get<RefundablePurchaseReturnListResponse>('/api/v1/tenant-finance/purchase-returns/refundable-for-supplier/search', params as unknown as Record<string, unknown>, config)
+}
+
+// Financial PDF downloads: independent endpoint permissions, current bound bank information.
+export function printCollectionReceiptPdf(id: string, options?: PdfRequestOptions): Promise<Blob> {
+  return requestDocumentPdf('/api/v1/tenant-finance/collection-receipts/print/pdf', 'receipt_id', id, options)
+}
+export function printMonthlyReceiptOrderPdf(id: string, options?: PdfRequestOptions): Promise<Blob> {
+  return requestDocumentPdf('/api/v1/tenant-finance/monthly-receipt-orders/print/pdf', 'monthly_receipt_id', id, options)
+}
+export function printPrecollectionOrderPdf(id: string, options?: PdfRequestOptions): Promise<Blob> {
+  return requestDocumentPdf('/api/v1/tenant-finance/precollection-orders/print/pdf', 'precollection_order_id', id, options)
+}
+export function printOtherReceiptPdf(id: string, options?: PdfRequestOptions): Promise<Blob> {
+  return requestDocumentPdf('/api/v1/tenant-finance/other-receipts/print/pdf', 'other_receipt_id', id, options)
+}
+export function printPaymentOrderPdf(id: string, options?: PdfRequestOptions): Promise<Blob> {
+  return requestDocumentPdf('/api/v1/tenant-finance/payment-orders/print/pdf', 'payment_order_id', id, options)
+}
+export function printMonthlyPaymentOrderPdf(id: string, options?: PdfRequestOptions): Promise<Blob> {
+  return requestDocumentPdf('/api/v1/tenant-finance/monthly-payment-orders/print/pdf', 'monthly_payment_id', id, options)
+}
+export function printPrepaymentOrderPdf(id: string, options?: PdfRequestOptions): Promise<Blob> {
+  return requestDocumentPdf('/api/v1/tenant-finance/prepayment-orders/print/pdf', 'prepayment_order_id', id, options)
+}
+export function printOtherPaymentPdf(id: string, options?: PdfRequestOptions): Promise<Blob> {
+  return requestDocumentPdf('/api/v1/tenant-finance/other-payments/print/pdf', 'other_payment_id', id, options)
 }

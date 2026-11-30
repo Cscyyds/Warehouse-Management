@@ -275,10 +275,8 @@ import {
 import { usePermissionStore } from '@/stores/permission'
 import type { WmsAgentActionDefinition, WmsAgentPageDefinition } from '@/agent/types'
 import type { RequestConfig } from '@/utils/request'
-import { downloadPdf } from '@/utils/download'
+import { useDocumentPdfExport } from '@/composables/useDocumentPdfExport'
 import PdfExportDialog from '@/components/PdfExportDialog.vue'
-import type { PdfExportSnapshot } from '@/utils/pdfExport'
-import type { PdfPreviewRequest } from '@/utils/pdfPreview'
 import { formatTableDate, isTableDateField } from '@/utils/date'
 import { global_opt_width } from '@/utils/data'
 import { IMPORT_TEMPLATES } from '@/config/importTemplates'
@@ -425,10 +423,11 @@ const tableData = ref<Record<string, any>[]>([])
 const selectedRows = ref<Record<string, any>[]>([])
 const pagination = reactive({ page: 1, pageSize: 20, total: 0 })
 /** 正在生成 PDF 的单据 ID：用于按钮 loading，同时避免并发下载被浏览器拦截 */
-const printingId = ref('')
+const { pdfDialog, pdfDialogRef, printingId, openPdf, previewPdf: previewPurchasePdf, onPdfDialogConfirm } = useDocumentPdfExport('purchase', printPurchaseOrderPdf)
+
 /** 采购明细单「本次隐藏内容」选择框（PDF-EXPORT-20261124114618） */
-const pdfDialogRef = ref<InstanceType<typeof PdfExportDialog> | null>(null)
-const pdfDialog = ref<{ visible: boolean; billId: string; billNo: string }>({ visible: false, billId: '', billNo: '' })
+
+
 let loadRequestSequence = 0
 let inFlightLoad: { key: string; promise: Promise<number> } | undefined
 const pageSession = localStorage.getItem('token')
@@ -1302,41 +1301,14 @@ async function handlePrintPdf(row: Record<string, any>) {
   await pdfFields.refresh()
   if (!currentSession()) return
   if (pdfBlockReason.value) { showErrorDialog(pdfBlockReason.value); return }
-  pdfDialog.value = { visible: true, billId: bizId, billNo: row.order_no || '' }
+  openPdf(String(bizId), row.order_no || '')
 }
 
 /** 弹窗左侧预览取数：与下载走同一接口、同一组参数，保证所见即所得 */
-function previewPurchasePdf(req: PdfPreviewRequest): Promise<Blob> {
-  return printPurchaseOrderPdf(req.billId, {
-    hide_fields: req.hideFields,
-    hide_sections: req.hideSections,
-  })
-}
+
 
 /** 弹窗确认：用不可变快照发请求并保存，避免下载期间其它操作改变文件名 */
-async function onPdfDialogConfirm(snapshot: PdfExportSnapshot) {
-  if (!currentSession()) { pdfDialog.value.visible = false; return }
-  const dialog = pdfDialogRef.value
-  dialog?.startSubmitting()
-  printingId.value = snapshot.billId
-  try {
-    await downloadPdf({
-      request: () => printPurchaseOrderPdf(snapshot.billId, {
-        hide_fields: snapshot.hideFields,
-        hide_sections: snapshot.hideSections,
-      }),
-      fileName: snapshot.fileName,
-      successMessage: '采购明细单已开始下载',
-      isCurrent: currentSession,
-    })
-    pdfDialog.value.visible = false
-  } catch {
-    /* downloadPdf 已提示后端错误文案；保留弹窗让用户调整选项后重试 */
-  } finally {
-    printingId.value = ''
-    pdfDialogRef.value?.finish()
-  }
-}
+
 
 async function handleBatchConfirmPurchaseStatus() {
   const idField = scene.value.idField || 'id'

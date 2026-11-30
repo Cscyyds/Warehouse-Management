@@ -130,10 +130,8 @@ import { Plus, Check, Printer } from '@element-plus/icons-vue'
 import ListTemplate from '@/views/common/ListTemplate.vue'
 import { useTableSkeleton } from '@/composables/useTableSkeleton'
 import { getCustomerOrderList, searchCustomerOrders, deleteCustomerOrder, auditCustomerOrder, getCustomerOrderDetail, printCustomerOrderPdf, type CustomerOrder } from '@/api/modules/customerOrder'
-import { downloadPdf } from '@/utils/download'
+import { useDocumentPdfExport } from '@/composables/useDocumentPdfExport'
 import PdfExportDialog from '@/components/PdfExportDialog.vue'
-import type { PdfExportSnapshot } from '@/utils/pdfExport'
-import type { PdfPreviewRequest } from '@/utils/pdfPreview'
 import { formatTableDate } from '@/utils/date'
 
 const router = useRouter()
@@ -146,10 +144,11 @@ const searchForm = reactive({ order_no: '', customer_name: '', audit_status: '' 
 const pagination = reactive({ page: 1, pageSize: 20, total: 0 })
 const detail = reactive<{ visible: boolean; order: CustomerOrder | null }>({ visible: false, order: null })
 /** 正在生成 PDF 的单据 ID：用于按钮 loading，同时避免并发下载被浏览器拦截 */
-const printingId = ref('')
+const { pdfDialog, pdfDialogRef, printingId, openPdf, previewPdf: previewCustomerOrderPdf, onPdfDialogConfirm } = useDocumentPdfExport('customerOrder', printCustomerOrderPdf)
+
 /** 客户订货单「本次隐藏内容」选择框（列表行 + 详情弹窗两入口共用） */
-const pdfDialogRef = ref<InstanceType<typeof PdfExportDialog> | null>(null)
-const pdfDialog = ref<{ visible: boolean; billId: string; billNo: string }>({ visible: false, billId: '', billNo: '' })
+
+
 
 const exportColumns = [
   { key: 'order_no', label: '订货单号' },
@@ -229,39 +228,14 @@ async function openDetail(row: CustomerOrder) {
  */
 async function handlePrintPdf(row: CustomerOrder) {
   if (!row.customer_order_id || printingId.value) return
-  pdfDialog.value = { visible: true, billId: row.customer_order_id, billNo: row.order_no || '' }
+  openPdf(row.customer_order_id, row.order_no || '')
 }
 
 /** 弹窗左侧预览取数：与下载走同一接口、同一组参数 */
-function previewCustomerOrderPdf(req: PdfPreviewRequest): Promise<Blob> {
-  return printCustomerOrderPdf(req.billId, {
-    hide_fields: req.hideFields,
-    hide_sections: req.hideSections,
-  })
-}
+
 
 /** 弹窗确认：用不可变快照发请求并保存 */
-async function onPdfDialogConfirm(snapshot: PdfExportSnapshot) {
-  const dialog = pdfDialogRef.value
-  dialog?.startSubmitting()
-  printingId.value = snapshot.billId
-  try {
-    await downloadPdf({
-      request: () => printCustomerOrderPdf(snapshot.billId, {
-        hide_fields: snapshot.hideFields,
-        hide_sections: snapshot.hideSections,
-      }),
-      fileName: snapshot.fileName,
-      successMessage: '客户订货单已开始下载'
-    })
-    pdfDialog.value.visible = false
-  } catch {
-    /* downloadPdf 已提示后端错误文案；保留弹窗让用户调整选项后重试 */
-  } finally {
-    printingId.value = ''
-    pdfDialogRef.value?.finish()
-  }
-}
+
 
 const AUDIT_ACTIONS: Record<number, string> = { 0: '重置', 1: '审核', 2: '反审核', 3: '审核失败' }
 async function handleAudit(row: CustomerOrder, status: number) {

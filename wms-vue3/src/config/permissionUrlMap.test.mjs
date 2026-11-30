@@ -119,6 +119,14 @@ const pdfPermissions = {
   'tenant-purchase-orders': 'perm_api_pur_print_order_pdf',
   'tenant-sales-orders': 'perm_api_sales_print_order_pdf',
   'tenant-customer-orders': 'perm_api_customer_order_print_pdf',
+  'tenant-finance/collection-receipts': 'perm_api_fin_collection_pdf',
+  'tenant-finance/monthly-receipt-orders': 'perm_api_fin_monthly_receipt_pdf',
+  'tenant-finance/precollection-orders': 'perm_api_fin_precollection_pdf',
+  'tenant-finance/other-receipts': 'perm_api_fin_other_receipt_pdf',
+  'tenant-finance/payment-orders': 'perm_api_fin_payment_pdf',
+  'tenant-finance/monthly-payment-orders': 'perm_api_fin_monthly_payment_pdf',
+  'tenant-finance/prepayment-orders': 'perm_api_fin_prepayment_pdf',
+  'tenant-finance/other-payments': 'perm_api_fin_other_payment_pdf',
 }
 const generatedCodes = new Map(
   [...readFileSync(GENERATED_FILE, 'utf8').split('export const API_META_BY_ENDPOINT')[0]

@@ -35,7 +35,9 @@
     "test:agent-intent-eval": "node --experimental-strip-types scripts/agentIntentEval.mjs",
     "test:agent-intent-gate": "node --experimental-strip-types scripts/agentIntentEval.mjs --min-top1=0.95 --max-wrong-route=0.005 --max-excluded-violations=0 --max-open-llm=5",
     "agent:intent-calibrate": "node --experimental-strip-types scripts/agentIntentCalibrate.mjs",
-    "agent:intent-explain": "node --experimental-strip-types scripts/agentIntentExplain.mjs"
+    "agent:intent-explain": "node --experimental-strip-types scripts/agentIntentExplain.mjs",
+    "sync:finance-pdf-catalogue": "node scripts/syncFinancePdfCatalogue.mjs",
+    "test:finance-pdf": "node --experimental-strip-types --test src/config/financePdfApi.test.mjs src/config/financePdfExport.test.mjs src/config/financePdfPages.test.mjs src/config/pdfDialogRuntime.test.mjs src/views/finance/financePdfActions.test.mjs src/utils/pdfDownload.test.mjs"
   },
   "dependencies": {
     "@element-plus/icons-vue": "^2.3.2",

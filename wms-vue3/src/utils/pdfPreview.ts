@@ -13,6 +13,7 @@
  */
 import type { PdfDocKind } from '@/config/pdfExportOptions'
 import type { PdfExportSnapshot } from '@/utils/pdfExport'
+import type { PdfPageOrientation } from '@/api/modules/documentPdf'
 
 /** 预览请求的最少间隔：勾选是连续动作，等用户停下来再渲染 */
 export const PREVIEW_DEBOUNCE_MS = 420
@@ -31,6 +32,7 @@ export interface PdfPreviewRequest {
   billId: string
   hideFields: string[]
   hideSections: string[]
+  pageOrientation: PdfPageOrientation
 }
 
 /** 由快照派生预览请求（与下载共用同一份参数，保证所见即所得） */
@@ -40,6 +42,7 @@ export function snapshotToPreviewRequest(snapshot: PdfExportSnapshot): PdfPrevie
     billId: snapshot.billId,
     hideFields: [...snapshot.hideFields],
     hideSections: [...snapshot.hideSections],
+    pageOrientation: snapshot.pageOrientation ?? 'portrait',
   }
 }
 
@@ -47,6 +50,7 @@ export function snapshotToPreviewRequest(snapshot: PdfExportSnapshot): PdfPrevie
 export function isSamePreviewRequest(a: PdfPreviewRequest | null, b: PdfPreviewRequest | null): boolean {
   if (!a || !b) return a === b
   if (a.kind !== b.kind || a.billId !== b.billId) return false
+  if ((a.pageOrientation ?? 'portrait') !== (b.pageOrientation ?? 'portrait')) return false
   if (a.hideFields.length !== b.hideFields.length) return false
   if (a.hideSections.length !== b.hideSections.length) return false
   const af = new Set(a.hideFields)

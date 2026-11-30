@@ -22,6 +22,7 @@ const BASELINE_FILE = resolve(HERE, 'permission-sources/platform-20261013.sql')
 const PATCH_SQL_FILE = resolve(HERE, '../../../nuomi_wms/docs/待执行结构变更_20260915.sql')
 const SCANNER_SQL_FILE = resolve(HERE, '../../../nuomi_wms_barcode_scanner/docs/wms_scanner_permission_init.sql')
 const OUT_FILE = resolve(HERE, '../src/config/permissionUrlMap.generated.ts')
+const FINANCE_PDF_MANIFEST = resolve(HERE, '../../../nuomi_wms/docs/finance_pdf_permission_manifest_20261128.json')
 
 /** wms-vue3 的 v-perm 只消费 WMS 平台归属，WMS_SCANNER 属扫码枪端（仅取中文名字典） */
 const OWNER = 'WMS_PLATFORM'
@@ -175,6 +176,22 @@ function productPermissionPatch(text) {
   return text.slice(start, end + endMarker.length)
 }
 
+/** The actual insert-only migration uses INSERT SELECT; its generated manifest
+ * supplies the same resource identities to the existing VALUES-only replay. */
+function financePdfPermissionPatch(manifest) {
+  const rows = manifest.resources
+  if (rows?.length !== 8 || new Set(rows.map(row => row.path)).size !== 8) throw new Error('财务PDF权限清单不完整')
+  const q = value => `'${String(value).replaceAll("'", "''")}'`
+  return rows.flatMap(row => {
+    if (row.owner !== OWNER || row.method !== 'GET' || !row.path.startsWith('/api/v1/tenant-finance/')) throw new Error('财务PDF权限清单范围不合法')
+    return [
+      `INSERT INTO sys_button (button_id,button_name,button_status,menu_id,parent_id,permission_owner) VALUES (${q(row.button_id)},${q(row.title)},1,${q(row.menu_id)},NULL,${q(row.owner)});`,
+      `INSERT INTO sys_api_function (api_id,api_name,api_path,api_function,http_method,button_id,api_status,permission_owner) VALUES (${q(row.api_id)},${q(row.title)},${q(row.path)},${q(row.title)},'GET',${q(row.button_id)},1,${q(row.owner)});`,
+      `INSERT INTO sys_permission (perm_code,perm_name,perm_type,function_id,status,permission_owner) VALUES (${q(row.perm_code)},${q(row.title)},'接口',${q(row.api_id)},1,${q(row.owner)});`,
+    ]
+  }).join('\n')
+}
+
 /**
  * 顺序回放 SQL：INSERT 累积、DELETE 撤销，保证与最终库态一致
  * （文档末尾有打印机权限的整段 DELETE 修订）。
@@ -326,6 +343,7 @@ const sqlText = [
   readFileSync(BASELINE_FILE, 'utf8'),
   sqlFromDocument(readFileSync(SQL_FILE, 'utf8')),
   productPermissionPatch(readFileSync(PATCH_SQL_FILE, 'utf8')),
+  financePdfPermissionPatch(JSON.parse(readFileSync(FINANCE_PDF_MANIFEST, 'utf8'))),
 ].join('\n')
 const replayed = replaySql(sqlText, OWNER)
 const endpointIndex = buildEndpointIndex(replayed)
