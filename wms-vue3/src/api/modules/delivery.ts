@@ -35,7 +35,7 @@ export interface DeliveryTaskItem {
   created_at: string
   updated_at: string
   customer_count: number
-  delivery_quantity: number
+  delivery_quantity: number | null
   order_count?: number
   confirmed_count?: number
 }
@@ -83,6 +83,10 @@ export interface DeliveryLoadDetailItem {
   delivery_quantity: number
   status: string
   load_status: 'WAIT_CONFIRM' | 'CONFIRMED'
+  load_complete?: boolean | null
+  continuation_of_detail_id?: string | null
+  continuation_pending?: boolean
+  order_delivery_complete?: boolean
   loaded_at: string | null
   loaded_by_name: string | null
   source_snapshot: DeliveryOrderContent | null
@@ -95,8 +99,11 @@ export interface DeliveryTaskCreatePayload {
   carrier_type?: string
   driver_id?: string
   logistics_company_id?: string
-  origin_address?: string
-  plan_departure_time?: string
+  origin_address: string
+  origin_lng?: string
+  origin_lat?: string
+  clear_origin_location?: boolean
+  plan_departure_time: string
   remark?: string
 }
 
@@ -137,8 +144,8 @@ export function getDeliveryTaskList(params: {
 }
 
 /** 查询配送任务详情 */
-export function getDeliveryTaskDetail(deliveryTaskId: string): Promise<ApiResponse<DeliveryTaskDetailResponse>> {
-  return get<DeliveryTaskDetailResponse>('/api/v1/tenant-delivery-tasks/detail', { delivery_task_id: deliveryTaskId })
+export function getDeliveryTaskDetail(deliveryTaskId: string, config?: RequestConfig): Promise<ApiResponse<DeliveryTaskDetailResponse>> {
+  return get<DeliveryTaskDetailResponse>('/api/v1/tenant-delivery-tasks/detail', { delivery_task_id: deliveryTaskId }, config)
 }
 
 /** 创建配送任务 */
@@ -151,6 +158,9 @@ export interface DeliveryTaskUpdatePayload {
   delivery_task_id: string
   expected_version?: number
   origin_address?: string
+  origin_lng?: string
+  origin_lat?: string
+  clear_origin_location?: boolean
   vehicle_id?: string
   carrier_type?: string
   driver_id?: string
@@ -175,6 +185,8 @@ export interface DeliveryEligibleOrder {
   delivery_address: string | null
   delivery_method: string
   delivery_quantity: number
+  continuation_of_detail_id?: string
+  continuation_from_task_no?: string | null
 }
 
 export interface DeliveryOrderContent {
@@ -189,7 +201,7 @@ export interface DeliveryOrderContent {
   items: { sales_order_item_id: string; product_code: string; product_name: string; specification: string | null; unit_name: string | null; length: string | null; actual_out_qty: string }[]
 }
 
-export function getDeliveryEligibleOrders(params: { page: number; page_size: number; keyword?: string }) {
+export function getDeliveryEligibleOrders(params: { page: number; page_size: number; keyword?: string; delivery_task_id?: string }) {
   return get<{ total: number; page: number; page_size: number; items: DeliveryEligibleOrder[] }>('/api/v1/tenant-delivery-tasks/eligible-orders', params)
 }
 
@@ -204,18 +216,29 @@ export interface DeliveryOperationPayload {
   request_id: string
   action: DeliveryAction
   sales_order_ids?: string[]
+  continuation_source_detail_ids?: string[]
   delivery_load_detail_id?: string
+  load_complete?: boolean
   reason?: string
   carrier_waybill_no?: string
   unload_confirmed?: boolean
 }
 export function operateDeliveryTask(data: DeliveryOperationPayload) {
-  return post<{ task: DeliveryTaskItem; idempotent_replay: boolean }>('/api/v1/tenant-delivery-tasks/operate', data, { silent: true })
+  return post<{ task: DeliveryTaskItem; idempotent_replay: boolean }>(deliveryActionPath(data.action), data, { silent: true })
+}
+
+export function deliveryActionPath(action: DeliveryAction) {
+  return `/api/v1/tenant-delivery-tasks/actions/${action.toLowerCase().replaceAll('_', '-')}`
+}
+
+export function getDeliveryRequestStatus(delivery_task_id: string, request_id: string) {
+  return get<{ request_id: string; request_status: 'APPLIED' | 'NOT_FOUND'; action: DeliveryAction | null; task: DeliveryTaskItem }>(
+    '/api/v1/tenant-delivery-tasks/requests/status', { delivery_task_id, request_id }, { silent: true })
 }
 
 /** 取消配送任务 */
-export function cancelDeliveryTask(deliveryTaskId: string): Promise<ApiResponse<{ delivery_task_id: string }>> {
-  return post<{ delivery_task_id: string }>('/api/v1/tenant-delivery-tasks/cancel', toFormData({ delivery_task_id: deliveryTaskId }))
+export function cancelDeliveryTask(data: Omit<DeliveryOperationPayload, 'action'>) {
+  return operateDeliveryTask({ ...data, action: 'CANCEL' })
 }
 
 /** 驾车路径规划 */

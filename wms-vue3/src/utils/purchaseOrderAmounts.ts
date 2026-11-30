@@ -73,6 +73,19 @@ export function lineGiftTotalOf(items: unknown): number {
   return roundHalfUp2(total)
 }
 
+/** 后端逐行按分舍入；使用整数分比较，避免多行浮点误差。 */
+export function validateSupplierGiftBalance(items: any[], balance: unknown): void {
+  const totalCents = items.reduce((sum, row) => sum + Math.round(roundHalfUp2(toAmountNumber(row?.line_use_gift_amount)) * 100), 0)
+  if (totalCents <= 0) return
+  if (balance === null || balance === undefined || String(balance).trim() === '' || !Number.isFinite(Number(balance))) {
+    throw new Error('无法获取供应商赠送余额，请刷新后重试')
+  }
+  const balanceCents = Math.round(roundHalfUp2(Number(balance)) * 100)
+  if (totalCents > balanceCents) {
+    throw new Error(`采购明细使用赠送金额合计 ${(totalCents / 100).toFixed(2)} 超过供应商赠送余额 ${(balanceCents / 100).toFixed(2)}`)
+  }
+}
+
 export interface PurchaseOrderAmountFallback {
   /** 上一次（通常是后端返回的）订单金额；明细被敏感裁剪时原样保留 */
   order?: unknown

@@ -1,5 +1,6 @@
 <template>
   <ListTemplate
+    class="organized-toolbar"
     ref="listTemplateRef"
     title="库位管理"
     layout-key="warehouse-location"
@@ -80,13 +81,16 @@
       </div>
     </template>
     <template #actions>
-      <el-button v-perm="'POST /api/v1/tenant-warehouses'" type="primary" @click="handleAdd"><el-icon><Plus /></el-icon>新增仓库</el-button>
+      <WarehouseImportActions :types="['warehouse', 'location']" @success="handleImportSuccess" />
       <el-button
         :disabled="loading || !selectedLocations.length"
         @click="handlePrintLocations(selectedLocations)"
       >
         <el-icon><Printer /></el-icon>{{ selectedLocations.length > 1 ? '批量打印' : '库位打印' }}{{ selectedLocations.length ? `（${selectedLocations.length}）` : '' }}
       </el-button>
+    </template>
+    <template #actions-end>
+      <el-button v-perm="'POST /api/v1/tenant-warehouses'" class="toolbar-create" type="primary" @click="handleAdd"><el-icon><Plus /></el-icon>新增仓库</el-button>
     </template>
     <template #table>
       <el-table ref="locationTableRef" border v-loading="loading && !initialLoading" :data="initialLoading ? skeletonRows : treeTableData" :class="{ 'table-skeleton': initialLoading }" stripe size="small" style="width:100%" row-key="row_key" :tree-props="{ children: 'children', checkStrictly: true }" default-expand-all row-class-name="table-row" @selection-change="handleLocationSelectionChange">
@@ -129,9 +133,13 @@ import { Plus, Printer } from '@element-plus/icons-vue'
 import PrintLabelDialog from '@/components/PrintLabelDialog.vue'
 import { getWarehouseTree, getWarehouseTreeAll, searchWarehouses, searchLocations, getWmsAssociation, deleteWarehouse, deleteLocation, previewWarehouseDelete, previewLocationDelete } from '@/api'
 import ListTemplate from '@/views/common/ListTemplate.vue'
+import WarehouseImportActions from '@/views/common/WarehouseImportActions.vue'
 import { useTableSkeleton } from '@/composables/useTableSkeleton'
 
 const router = useRouter()
+async function handleImportSuccess() {
+  await Promise.all([loadTreeData(), loadData()])
+}
 const searchForm = reactive({
   warehouse_name: '',
   warehouse_no: '',
@@ -443,6 +451,8 @@ onMounted(() => { loadTreeData(); loadData() })
 </script>
 
 <style scoped>
+:deep(.toolbar-row) { min-width: 0; max-width: 100%; }
+:deep(.toolbar-actions) { flex-wrap: wrap; justify-content: flex-end; }
 .cell-empty { color: var(--text-tertiary); }
 
 .location-filter-panel {

@@ -23,9 +23,10 @@
       <el-table :data="list" size="small" border style="width:100%" v-loading="loading">
         <el-table-column type="index" label="" width="50" align="center" />
         <el-table-column prop="customer_name" label="客户" min-width="140" show-overflow-tooltip />
-        <el-table-column prop="actual_amount" label="实收金额" show-overflow-tooltip width="120" align="right" />
         <el-table-column prop="prepayment_amount" label="预收金额" show-overflow-tooltip width="120" align="right" />
         <el-table-column prop="gift_amount" label="赠送金额" show-overflow-tooltip width="110" align="right" />
+        <!-- 实收金额由后端按「预收 + 赠送」计算（actual_amount），只读展示 -->
+        <el-table-column prop="actual_amount" label="实收金额" show-overflow-tooltip width="120" align="right" />
         <el-table-column prop="remark" label="备注" min-width="120" show-overflow-tooltip>
           <template #default="{ row }">{{ row.remark || '-' }}</template>
         </el-table-column>

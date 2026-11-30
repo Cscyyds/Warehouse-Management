@@ -2,7 +2,7 @@
  * 批量导入示例模板（Excel）下载地址。
  *
  * 背景：这些模板原先作为静态资源放在 `public/templates/` 下随前端一起分发，
- * 现统一迁到百度云 BOS，与 `config/downloads.ts`（打印客户端安装包）是同一个桶。
+ * 既有模板托管在百度云 BOS；新增仓储批量模板随前端分发，与后端交付文件保持一致。
  *
  * 取值：`VITE_DOWNLOAD_BASE_URL` 有值则用它（结尾斜杠会被规整掉），否则用下面内置的默认域名兜底，
  * 避免漏配时下载链接退化成站内相对路径（必然 404）。
@@ -25,6 +25,11 @@ const TEMPLATE_BASE = (import.meta.env.VITE_DOWNLOAD_BASE_URL || DEFAULT_CLOUD_B
  * 新增导入场景时在此登记即可，页面侧只引用 `IMPORT_TEMPLATES[key]`，不再各自拼 URL。
  */
 export const IMPORT_TEMPLATES = {
+  // 与本次后端交付的正式模板保持一致，随前端发布，避免依赖尚未上传的云端对象。
+  warehouse: '/templates/warehouse-import-template-v20261128.xlsx',
+  location: '/templates/location-import-template-v20261128.xlsx',
+  'product-position-bind': '/templates/product-position-bind-import-template-v20261128.xlsx',
+  'plastic-box-position-bind': '/templates/plastic-box-position-bind-import-template-v20261128.xlsx',
   employee: `${TEMPLATE_BASE}/employee-import-template.xlsx`,
   product: `${TEMPLATE_BASE}/product-import-template.xlsx`,
   customer: `${TEMPLATE_BASE}/customer-import-template.xlsx`,

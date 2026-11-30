@@ -5,6 +5,7 @@
       <div class="file-heading">
         <h3>{{ detail.file_name || '未命名文件' }}</h3>
         <div class="file-heading-actions">
+          <el-button v-if="canViewRecords" @click="emit('back')">返回导入记录</el-button>
           <el-tag v-if="!['FAILED_VALIDATION', 'FAILED_SYSTEM'].includes(detail.status)" :type="importStatusType(detail.status)" disable-transitions>{{ IMPORT_STATUS_LABELS[detail.status] || detail.status_name }}</el-tag>
           <el-button :loading="loading" @click="refresh">刷新状态</el-button>
         </div>
@@ -83,6 +84,8 @@ const { data, loading, error, refresh } = useImportTaskQuery({
 watch(data, result => {
   if (!result) { detail.value = null; return }
   detail.value = result
+  if (result.error_page_size > 0 && result.error_page_size !== pageSize.value) pageSize.value = result.error_page_size
+  if (result.error_page > 0 && result.error_page !== page.value) page.value = result.error_page
   if (result.status === 'SUCCESS' && !completed.has(result.import_task_id)) {
     completed.add(result.import_task_id)
     emit('completed', result.import_task_id)
@@ -118,7 +121,7 @@ function changePageSize(value: number) { pageSize.value = value; page.value = 1 
 <style scoped>
 .task-detail { min-height: 280px; }
 .file-heading, .error-heading, .detail-actions { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-.file-heading-actions { display: flex; align-items: center; gap: 10px; flex-shrink: 0; }
+.file-heading-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; flex-shrink: 0; max-width: 100%; }
 .processing-banner { display: flex; align-items: center; gap: 14px; padding: 16px 18px; border: 1px solid var(--el-color-primary-light-7); border-radius: 8px; background: var(--el-color-primary-light-9); }
 .processing-icon { display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; width: 42px; height: 42px; border-radius: 50%; color: var(--el-color-primary); background: var(--bg-card); }
 .processing-banner strong { font-size: 15px; color: var(--text-primary); }

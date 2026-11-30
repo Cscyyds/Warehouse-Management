@@ -432,16 +432,29 @@ export function searchSalesOrderItems(params: SalesOrderSearchParams, config?: R
   return get<SalesOrderItemListResponse>(`${BASE}/items/search`, params as unknown as Record<string, unknown>, config)
 }
 
-// --- 接口12：销售订单审核（批量，四态） ---
+// --- 接口12：销售订单审核/重置；反审核使用独立接口 ---
 export function auditSalesOrderV2(
   salesOrderId: string | string[],
-  auditStatus: SalesAuditStatus,
+  auditStatus: Exclude<SalesAuditStatus, 2>,
   config?: RequestConfig,
 ): Promise<ApiResponse<{ updated_count: number; sales_order_ids: string[]; audit_status: number }>> {
   const idValue = Array.isArray(salesOrderId) ? JSON.stringify(salesOrderId) : salesOrderId
   return post<{ updated_count: number; sales_order_ids: string[]; audit_status: number }>(
     `${BASE}/audit`,
     toMultipart({ sales_order_id: idValue, audit_status: String(auditStatus) }),
+    config,
+  )
+}
+
+// 销售订单反审核：后端会校验仓库、退货和收款状态并回退库存及资金。
+export function unauditSalesOrderV2(
+  salesOrderId: string | string[],
+  config?: RequestConfig,
+): Promise<ApiResponse<{ updated_count: number; sales_order_ids: string[]; audit_status: number }>> {
+  const idValue = Array.isArray(salesOrderId) ? JSON.stringify(salesOrderId) : salesOrderId
+  return post<{ updated_count: number; sales_order_ids: string[]; audit_status: number }>(
+    `${BASE}/unaudit`,
+    toMultipart({ sales_order_id: idValue }),
     config,
   )
 }

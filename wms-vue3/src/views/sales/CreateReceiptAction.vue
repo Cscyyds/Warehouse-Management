@@ -67,9 +67,9 @@ type SettlementMethod = 'CASH' | 'MONTHLY' | 'CREDIT' | 'PREPAYMENT' | string
 /**
  * 结算方式 -> 收款单业务 路由映射
  * CASH(现结)       -> 收款单     /common/add?type=collectionReceipt
- * MONTHLY(月结)    -> 月结收款单 /finance/gift/add
+ * MONTHLY(月结)    -> 月结收款单 /common/add?type=monthlyReceiptOrder
  * CREDIT(挂账)     -> 其他收款单 /common/add?type=otherReceipt
- * PREPAYMENT(预付款) -> 预收款单 /finance/precollection/add
+ * PREPAYMENT(预付款) -> 预收款单 /common/add?type=precollectionOrder
  */
 const ROUTE_MAP: Record<SettlementMethod, { label: string; build: () => void }> = {
   CASH: { label: '收款单', build: buildCollectionReceiptPreset },
@@ -97,9 +97,6 @@ function resolveSettlementMethod(fd: Record<string, any>): string {
 /** 销售订单有结算银行时默认银行转账，否则默认现金 */
 function inferCollectionMethod(hasBank: boolean): string {
   return hasBank ? '银行转账' : '现金'
-}
-function inferReceiptMethod(hasBank: boolean): string {
-  return hasBank ? 'TRANSFER' : 'CASH'
 }
 
 /** 一键创建订货单主入口：把当前销售订单全部明细（数量按订单数量）带入客户订货单预填页 */
@@ -224,7 +221,9 @@ function buildMonthlyReceiptPreset() {
   const preset = {
     customer_id: fd.customer_id,
     customer_name: fd.customer_name,
-    receipt_method: inferReceiptMethod(hasBank),
+    customer_id_label: fd.customer_name,
+    // 表单下拉 value 用中文，与既有财务单一致；枚举归一化在提交时统一处理
+    receipt_method: inferCollectionMethod(hasBank),
     bank_account_id: fd.settlement_bank_id || '',
     remark: fd.customer_remark || fd.remark || '',
     items: [{
@@ -237,7 +236,7 @@ function buildMonthlyReceiptPreset() {
     }],
   }
   savePreset('monthlyReceiptOrder', preset)
-  router.push('/finance/gift/add')
+  router.push({ path: '/common/add', query: { type: 'monthlyReceiptOrder' } })
 }
 
 /** 构建其他收款单预填数据并跳转 */
@@ -263,7 +262,8 @@ function buildPrecollectionPreset() {
   const fd = props.formData
   const hasBank = !!fd.settlement_bank_id
   const preset = {
-    receipt_method: inferReceiptMethod(hasBank),
+    // 表单下拉 value 用中文；枚举归一化在提交时统一处理
+    receipt_method: inferCollectionMethod(hasBank),
     bank_account_id: fd.settlement_bank_id || '',
     remark: fd.customer_remark || fd.remark || '',
     items: [{
@@ -275,7 +275,7 @@ function buildPrecollectionPreset() {
     }],
   }
   savePreset('precollectionOrder', preset)
-  router.push('/finance/precollection/add')
+  router.push({ path: '/common/add', query: { type: 'precollectionOrder' } })
 }
 
 /** 统一写入 sessionStorage presetData 通道 */

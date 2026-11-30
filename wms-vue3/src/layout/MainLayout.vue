@@ -631,10 +631,10 @@ const sideMenuMap: Record<string, MenuItem[]> = {
       { index: '/finance/bank-account', title: '银行账户', icon: 'CreditCard' }
     ]},
     { index: 'payment', title: '收支管理', icon: 'Money', children: [
-      { index: '/finance/other-receipt', title: '其他收款', icon: 'Wallet' },
       { index: '/finance/transfer', title: '收款单', icon: 'Download' },
       { index: '/finance/gift', title: '月结收款单', icon: 'Calendar' },
-      { index: '/finance/precollection', title: '预收款单', icon: 'Present' }
+      { index: '/finance/precollection', title: '预收款单', icon: 'Present' },
+      { index: '/finance/other-receipt', title: '其他收款', icon: 'Wallet' }
     ]},
     { index: 'paymentOrder', title: '付款管理', icon: 'Coin', children: [
       { index: '/finance/payment-order', title: '付款单', icon: 'Upload' },

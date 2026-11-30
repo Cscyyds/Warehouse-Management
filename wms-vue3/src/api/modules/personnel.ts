@@ -35,6 +35,9 @@ export interface UserItem {
   mobile?: string
   email?: string
   avatar_url?: string | null
+  office_phone?: string | null
+  last_login_time?: string | null
+  last_login_ip?: string | null
   sort_no?: number
 }
 
@@ -69,6 +72,7 @@ export interface UserCreatePayload {
  *    （已绑定需走个人中心验证码流程 `/tenant-users/secure/update`）。
  */
 export interface ManagedUserUpdatePayload {
+  office_phone?: string
   target_user_id: string
   /** 外部编号：可选，不传=保留原值；传入时租户内未删唯一（更新时排除自身） */
   external_code?: string
@@ -87,6 +91,7 @@ export interface ManagedUserUpdatePayload {
 
 /** 本人修改个人基础资料入参（联系方式仅用于首次绑定；不带 external_code，由后端保留原值） */
 export interface SelfProfileUpdatePayload {
+  office_phone?: string
   target_user_id: string
   user_name?: string
   email?: string
@@ -176,7 +181,9 @@ export function createUser(data: UserCreatePayload): Promise<ApiResponse<UserIte
 }
 
 function postUserProfileUpdate(data: UserUpdatePayload): Promise<ApiResponse<UserItem>> {
-  return post<UserItem>('/api/v1/tenant-users/profile/update', toFormData(data as unknown as Record<string, unknown>))
+  const form = toFormData(data as unknown as Record<string, unknown>)
+  if (data.office_phone === '') form.set('office_phone', '')
+  return post<UserItem>('/api/v1/tenant-users/profile/update', form)
 }
 
 /** 管理端修改员工基本信息 */

@@ -59,6 +59,8 @@ const DEFAULT_PERMISSION_OWNER = 'WMS_PLATFORM'
  * 时回退扫码枪中文名字典（见 permissionUrlMap.ts SCANNER_NODE_CN_NAME_BY_ID）。
  */
 function resolveNodeLabel(id: string, ...candidates: unknown[]): string {
+  if (id === 'btn_pdf_print_settings_view') return '查询打印设置'
+  if (id === 'btn_pdf_print_settings_manage') return '保存打印设置'
   const label = candidates.map(c => (c == null ? '' : String(c).trim())).find(Boolean) || ''
   if (label && label !== id) return label
   if (!id) return label

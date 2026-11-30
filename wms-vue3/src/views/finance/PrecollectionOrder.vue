@@ -181,7 +181,7 @@ async function loadData() {
 
 function handleSearch() { pagination.page = 1; loadData() }
 function handleReset() { Object.assign(searchForm, { precollection_no: '', subject_name: '', receipt_method: '', status: '' }); handleSearch() }
-function handleAdd() { router.push('/finance/precollection/add') }
+function handleAdd() { router.push({ path: '/common/add', query: { type: 'precollectionOrder' } }) }
 function handleEdit(row: PrecollectionOrderListItem) {
   router.push({ path: '/common/add', query: { type: 'precollectionOrder', id: row.precollection_order_id, mode: 'edit' } })
 }

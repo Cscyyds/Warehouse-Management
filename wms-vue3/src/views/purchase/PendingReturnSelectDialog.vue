@@ -215,14 +215,14 @@ async function loadData() {
       if (!hasFilter) {
         return getAvailableOrderItems({
           supplier_id: props.supplierId,
-          return_type: returnType,
+          return_type: '其他',
           page: pagination.page,
           page_size: pagination.pageSize
         })
       }
       return searchAvailableOrderItems({
         supplier_id: props.supplierId,
-        return_type: returnType,
+        return_type: '其他',
         search_field,
         search_value,
         page: pagination.page,

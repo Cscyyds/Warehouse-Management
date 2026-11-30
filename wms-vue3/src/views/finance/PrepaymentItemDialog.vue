@@ -69,14 +69,15 @@
         <el-form-item label="供应商开户银行">
           <el-input v-model="form.supplier_bank_name" placeholder="请输入开户银行" clearable />
         </el-form-item>
-        <el-form-item label="实付金额" required>
-          <el-input-number v-model="form.actual_amount" :min="0.01" :precision="2" controls-position="right" style="width:100%" />
-        </el-form-item>
         <el-form-item label="预付金额" required>
           <el-input-number v-model="form.prepayment_amount" :min="0.01" :precision="2" controls-position="right" style="width:100%" />
         </el-form-item>
         <el-form-item label="赠送金额">
           <el-input-number v-model="form.gift_amount" :min="0" :precision="2" controls-position="right" style="width:100%" />
+        </el-form-item>
+        <el-form-item label="实付金额">
+          <!-- 实付 = 预付 + 赠送：与本单表单页明细表口径一致，只读展示避免两处录入不一致 -->
+          <el-input :model-value="autoActualAmount" disabled />
         </el-form-item>
         <el-form-item label="备注">
           <el-input v-model="form.remark" type="textarea" :rows="2" placeholder="请输入备注" />
@@ -93,7 +94,7 @@
 <script setup lang="ts">
 import { confirmAction } from '@/utils/actionDialog'
 import { global_opt_width } from '@/utils/data'
-import { ref, reactive } from 'vue'
+import { ref, reactive, computed } from 'vue'
 import { ElMessage } from 'element-plus'
 import { Plus } from '@element-plus/icons-vue'
 import {
@@ -200,10 +201,15 @@ function handleEdit(row: PrepaymentLineItem) {
   formDialogVisible.value = true
 }
 
+/** 实付金额 = 预付 + 赠送（后端 E1/E10 要求 actual_amount>0，口径与表单页明细表一致） */
+const autoActualAmount = computed(() =>
+  (Number(form.prepayment_amount || 0) + Number(form.gift_amount || 0)).toFixed(2)
+)
+
 async function handleSubmit() {
-  if (form.actual_amount <= 0) { ElMessage.warning('实付金额必须大于0'); return }
   if (form.prepayment_amount <= 0) { ElMessage.warning('预付金额必须大于0'); return }
   if (form.gift_amount < 0) { ElMessage.warning('赠送金额不能为负'); return }
+  form.actual_amount = Number(autoActualAmount.value)
   submitting.value = true
   try {
     if (formMode.value === 'add') {

@@ -82,8 +82,12 @@ const hasRunning = computed(() => data.value?.list.some(task => !isImportTaskFin
 const observed = new Map<string, ImportTaskStatus>()
 const total = ref(0)
 watch(data, result => {
-  if (!result) { total.value = 0; return }
+  // 同类型切页时保留总数，避免 el-pagination 在请求期间把页码钳回第一页。
+  if (!result) return
   total.value = result.total
+  // 订阅可能缩小每页条数，后续翻页必须沿用服务端实际分页，避免遗漏记录。
+  if (result.page_size > 0 && result.page_size !== query.page_size) query.page_size = result.page_size
+  if (result.page > 0 && result.page !== query.page) query.page = result.page
   result.list.forEach(task => {
     const previous = observed.get(task.import_task_id)
     if (task.status === 'SUCCESS' && previous && previous !== 'SUCCESS') emit('completed', task.import_task_id)
@@ -91,6 +95,7 @@ watch(data, result => {
   })
 })
 watch(() => props.taskType, () => {
+  total.value = 0
   status.value = ''
   timeRange.value = null
   Object.assign(query, { page: 1, status: undefined, start_time: undefined, end_time: undefined })

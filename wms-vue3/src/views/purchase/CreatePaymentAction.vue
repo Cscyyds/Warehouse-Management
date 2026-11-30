@@ -87,21 +87,15 @@ async function handleCreatePayment() {
       supplier_id_label: order.supplier_name,
       remark: fd.remark || '',
       // 科目、实际付款方式和账户由用户在目标单据确认，不把采购结算方式当成付款方式。
-      ...(type === 'monthlyPaymentOrder' ? {
+      // 月结付款单与付款单一样展示明细表格，单条订单按一行明细预填。
+      items: [{
         purchase_order_id: order.purchase_order_id,
-        purchase_order_id_label: order.order_no,
         order_no: order.order_no,
-        initial_payment_amount: order.pending_payable_amount,
-      } : {
-        items: [{
-          purchase_order_id: order.purchase_order_id,
-          order_no: order.order_no,
-          payment_method_display: order.payment_method_display,
-          pending_payable_amount: order.pending_payable_amount,
-          payment_amount: order.pending_payable_amount,
-          remark: '',
-        }],
-      }),
+        payment_method_display: order.payment_method_display,
+        pending_payable_amount: order.pending_payable_amount,
+        payment_amount: order.pending_payable_amount,
+        remark: '',
+      }],
     }
     sessionStorage.setItem(`presetData:${type}`, JSON.stringify(preset))
     await router.push({ path: '/common/add', query: { type } })

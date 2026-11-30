@@ -179,6 +179,24 @@ test('天心四类单据的24个权限均有中文映射，且权限码仍对应
   }
 })
 
+test('打印设置权限及按钮中文名称覆盖旧PDF名称，未知后端名称也有兜底', () => {
+  const source = readFileSync(OVERRIDES_FILE, 'utf8')
+  const entries = new Map([...source.matchAll(/'(perm_pdf_print_settings_\w+)': '([^']+)'/g)].map(match => [match[1], match[2]]))
+  const names = Object.fromEntries(entries)
+  const body = source.slice(source.indexOf('export function resolvePermDisplayLabel(')).split('\n}')[0] + '\n}'
+  const resolveLabel = new Function('PERM_CN_NAME_OVERRIDES', 'PERM_CN_NAME_BY_CODE', 'SCANNER_NODE_CN_NAME_BY_ID',
+    body.replace('export function resolvePermDisplayLabel(code: string, backendName?: unknown): string', 'function resolvePermDisplayLabel(code, backendName)') + '\nreturn resolvePermDisplayLabel')(names, names, {})
+  for (const [code, label] of [['perm_pdf_print_settings_view', '查询公司打印设置'], ['perm_pdf_print_settings_manage', '维护公司打印设置']]) {
+    assert.equal(names[code], label)
+    for (const raw of [undefined, code, label.replace('打印', 'PDF打印')]) assert.equal(resolveLabel(code, raw), label)
+  }
+  const role = readFileSync(resolve(HERE, '../api/modules/role.ts'), 'utf8')
+  const nodeBody = role.slice(role.indexOf('function resolveNodeLabel(')).split('\n}')[0] + '\n}'
+  const resolveNode = new Function('SCANNER_NODE_CN_NAME_BY_ID', nodeBody.replace('function resolveNodeLabel(id: string, ...candidates: unknown[]): string', 'function resolveNodeLabel(id, ...candidates)') + '\nreturn resolveNodeLabel')({})
+  assert.equal(resolveNode('btn_pdf_print_settings_view', '查询PDF打印设置'), '查询打印设置')
+  assert.equal(resolveNode('btn_pdf_print_settings_manage', '保存PDF打印设置'), '保存打印设置')
+})
+
 test('所有 .vue 中的 v-perm URL 均已登记', () => {
   const unregistered = []
   for (const file of collectVueFiles(VIEWS_DIR)) {

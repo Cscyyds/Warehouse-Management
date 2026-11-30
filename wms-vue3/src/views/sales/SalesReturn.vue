@@ -148,6 +148,7 @@ import { useAgentPage } from '@/composables/useAgentPage'
 import type { WmsAgentActionDefinition } from '@/agent/types'
 import { formatTableDate } from '@/utils/date'
 import { global_opt_width } from '@/utils/data'
+import { normalizeSalesReturnProductStatus } from '@/utils/salesReturnProductStatus'
 import { useTradeModeStore } from '@/stores/tradeMode'
 import TradeBillList from '@/views/trade/TradeBillList.vue'
 
@@ -318,7 +319,7 @@ async function handleRecreate(row: SalesReturnListItem) {
         return_price: it.return_price || '',
         return_qty: it.return_qty ?? '',
         ...(!String(it.sales_order_item_id ?? '').trim() ? { length: it.length ?? '' } : {}),
-        product_status: it.product_status || '完好',
+        product_status: normalizeSalesReturnProductStatus(it.product_status, it.product_status_label),
         remark: it.remark || ''
       }))
     }))

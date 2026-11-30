@@ -152,22 +152,7 @@
       <!-- 物流公司 -->
       <template v-if="bindForm.carrier_type === 'LOGISTICS_COMPANY'">
         <el-form-item label="物流公司" prop="logistics_company_id" :class="{ 'wms-required-mark': bindForm.carrier_type === 'LOGISTICS_COMPANY' }">
-          <el-select
-            v-model="bindForm.logistics_company_id"
-            filterable
-            remote
-            :remote-method="searchLogisticsCompany"
-            placeholder="输入公司名称搜索"
-            style="width:100%"
-            @change="onLogisticsCompanyChange"
-          >
-            <el-option
-              v-for="c in logisticsCompanyOptions"
-              :key="c.logistics_company_id"
-              :label="c.company_name"
-              :value="c.logistics_company_id"
-            />
-          </el-select>
+          <el-input :model-value="companyNames.bind" placeholder="选择物流公司" readonly @click="openCompanyPicker('bind')"><template #suffix><el-icon><Search /></el-icon></template></el-input>
         </el-form-item>
         <el-form-item label="第三方物流单号" prop="carrier_waybill_no">
           <el-input v-model="bindForm.carrier_waybill_no" placeholder="请输入物流公司运单号" maxlength="64" />
@@ -235,9 +220,7 @@
 
       <template v-if="createForm.carrier_type === 'LOGISTICS_COMPANY'">
         <el-form-item label="物流公司" prop="logistics_company_id" :class="{ 'wms-required-mark': createForm.carrier_type === 'LOGISTICS_COMPANY' }">
-          <el-select v-model="createForm.logistics_company_id" filterable remote :remote-method="searchLogisticsCompany" placeholder="输入公司名称搜索" style="width:100%" @change="onCreateLogisticsCompanyChange">
-            <el-option v-for="c in logisticsCompanyOptions" :key="c.logistics_company_id" :label="c.company_name" :value="c.logistics_company_id" />
-          </el-select>
+          <el-input :model-value="companyNames.create" placeholder="选择物流公司" readonly @click="openCompanyPicker('create')"><template #suffix><el-icon><Search /></el-icon></template></el-input>
         </el-form-item>
         <el-form-item label="第三方物流单号" prop="carrier_waybill_no">
           <el-input v-model="createForm.carrier_waybill_no" placeholder="请输入第三方物流公司单号" maxlength="64" />
@@ -290,6 +273,7 @@
       <el-button type="primary" @click="confirmDriverPicker">确认</el-button>
     </template>
   </el-dialog>
+  <DeliveryResourcePicker v-model="companyPickerVisible" kind="company" @select="selectCompany" />
 </template>
 
 <script setup lang="ts">
@@ -303,11 +287,11 @@ import type { FormInstance, FormRules, TableInstance } from 'element-plus'
 import {
   searchLogisticsRecords, bindCarrier, cancelLogisticsRecord,
   getLogisticsRecordDetail, createLogistics, getEligibleSalesOrders,
-  getDriverOptions, getLogisticsCompanyList,
+  getDriverOptions,
   type LogisticsRecordItem, type DriverOptionItem,
   type LogisticsLoadDetailItem, type EligibleSalesOrderItem,
 } from '@/api'
-import type { LogisticsCompanyItem } from '@/api'
+import DeliveryResourcePicker, { type DeliveryChoice } from './DeliveryResourcePicker.vue'
 import ListTemplate, { type Column } from '@/views/common/ListTemplate.vue'
 import { useTableSort } from '@/composables/useTableSort'
 
@@ -443,6 +427,7 @@ const createRules: FormRules = {
 }
 
 function openCreateDialog() {
+  companyNames.create = ''
   Object.assign(createForm, {
     carrier_type: 'PERSONAL_DRIVER',
     driver_id: '',
@@ -477,7 +462,7 @@ function handleEligibleSelection(rows: EligibleSalesOrderItem[]) { selectedOrder
 function onCreateCarrierChange() {
   createForm.driver_id = ''
   createForm.driver_display = ''
-  createForm.logistics_company_id = ''
+  createForm.logistics_company_id = ''; companyNames.create = ''
   createForm.carrier_waybill_no = ''
   createFormRef.value?.clearValidate()
 }
@@ -560,6 +545,7 @@ const bindRules: FormRules = {
 }
 
 function openBindDialog(row: LogisticsRecordItem) {
+  companyNames.bind = row.logistics_company_name || ''
   Object.assign(bindForm, {
     logistics_barcode_id: row.logistics_barcode_id,
     version_no: row.version_no,
@@ -571,7 +557,7 @@ function openBindDialog(row: LogisticsRecordItem) {
     remark: '',
   })
   if (bindForm.logistics_company_id) {
-    logisticsCompanyOptions.value = [{ logistics_company_id: row.logistics_company_id!, company_name: row.logistics_company_name!, sort_no: 0, status: 1, remark: null }]
+    companyNames.bind = row.logistics_company_name || ''
   }
   bindDialogVisible.value = true
 }
@@ -579,7 +565,7 @@ function openBindDialog(row: LogisticsRecordItem) {
 function onCarrierTypeChange() {
   bindForm.driver_id = ''
   bindForm.driver_display = ''
-  bindForm.logistics_company_id = ''
+  bindForm.logistics_company_id = ''; companyNames.bind = ''
   bindForm.carrier_waybill_no = ''
   bindFormRef.value?.clearValidate()
 }
@@ -674,20 +660,19 @@ function confirmDriverPicker() {
 }
 
 // ── 物流公司选择器 ────────────────────────────────────
-const logisticsCompanyOptions = ref<LogisticsCompanyItem[]>([])
-
-async function searchLogisticsCompany(keyword: string) {
-  if (!keyword) return
-  try {
-    const res = await getLogisticsCompanyList({ page: 1 })
-    logisticsCompanyOptions.value = res.data.logistics_company.filter(c =>
-      c.company_name.includes(keyword) && c.status === 1
-    )
-  } catch { logisticsCompanyOptions.value = [] }
-}
-
-function onLogisticsCompanyChange(_val: string) {
-  bindFormRef.value?.clearValidate('logistics_company_id')
+const companyPickerVisible = ref(false), companyTarget = ref<'create' | 'bind'>('create')
+const companyNames = reactive({ create: '', bind: '' })
+function openCompanyPicker(target: 'create' | 'bind') { companyTarget.value = target; companyPickerVisible.value = true }
+function selectCompany(choice: DeliveryChoice) {
+  if (companyTarget.value === 'create') {
+    if (!createDialogVisible.value || createForm.carrier_type !== 'LOGISTICS_COMPANY') return
+    createForm.logistics_company_id = choice.id; companyNames.create = choice.name
+    createFormRef.value?.clearValidate('logistics_company_id')
+  } else {
+    if (!bindDialogVisible.value || bindForm.carrier_type !== 'LOGISTICS_COMPANY') return
+    bindForm.logistics_company_id = choice.id; companyNames.bind = choice.name
+    bindFormRef.value?.clearValidate('logistics_company_id')
+  }
 }
 
 onMounted(() => { loadData() })

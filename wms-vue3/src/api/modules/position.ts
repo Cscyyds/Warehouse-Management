@@ -109,10 +109,10 @@ export interface PostSearchParams {
 }
 
 /** 将对象转为 x-www-form-urlencoded，过滤 undefined/null/空串 */
-function toFormData(data: Record<string, unknown>): URLSearchParams {
+function toFormData(data: Record<string, unknown>, keepEmptyRemark = false): URLSearchParams {
   const params = new URLSearchParams()
   Object.entries(data).forEach(([key, value]) => {
-    if (value !== undefined && value !== null && value !== '') {
+    if (value !== undefined && value !== null && (value !== '' || (keepEmptyRemark && key === 'remark'))) {
       params.append(key, String(value))
     }
   })
@@ -152,7 +152,7 @@ export function updatePost(data: PostUpdatePayload): Promise<ApiResponse<PostIte
   if (payload.post_category === undefined || payload.post_category === null || payload.post_category === '') {
     payload.post_category = 'OTHER'
   }
-  return post<PostItem>('/api/v1/tenant-posts/update', toFormData(payload as unknown as Record<string, unknown>))
+  return post<PostItem>('/api/v1/tenant-posts/update', toFormData(payload as unknown as Record<string, unknown>, true))
 }
 
 /** 租客员工删除岗位（tenant-posts/delete） */

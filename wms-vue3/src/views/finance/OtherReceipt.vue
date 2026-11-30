@@ -29,8 +29,6 @@
           <el-col :span="6" :xs="24" :sm="12" :md="8">
             <el-form-item label="收款类型">
               <el-select v-model="searchForm.receipt_type" placeholder="请选择" clearable style="width:100%">
-                <el-option label="客户收款" value="CUSTOMER_RECEIPT" />
-                <el-option label="供应商收款" value="SUPPLIER_RECEIPT" />
                 <el-option label="采购退款" value="PURCHASE_REFUND" />
               </el-select>
             </el-form-item>

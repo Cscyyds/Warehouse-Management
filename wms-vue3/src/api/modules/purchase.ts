@@ -249,11 +249,17 @@ export function deletePurchaseOrderAttachments(purchaseOrderId: string, fileUrls
   return post<{ deleted_count: number }>('/api/v1/tenant-purchase-orders/attachments/delete', toFormData(payload))
 }
 
-// --- 接口26：采购订单审核/反审核/重置待审核 ---
-export function auditPurchaseOrder(purchaseOrderId: string | string[], isAudited: number): Promise<ApiResponse<{ updated_count: number; purchase_order_ids: string[]; is_audited: number }>> {
+// --- 接口26：采购订单审核/重置待审核；反审核使用独立接口 ---
+export function auditPurchaseOrder(purchaseOrderId: string | string[], isAudited: 0 | 1 | 3): Promise<ApiResponse<{ updated_count: number; purchase_order_ids: string[]; is_audited: number }>> {
   const idValue = Array.isArray(purchaseOrderId) ? JSON.stringify(purchaseOrderId) : purchaseOrderId
   const payload = { purchase_order_id: idValue, is_audited: String(isAudited) }
   return post<{ updated_count: number; purchase_order_ids: string[]; is_audited: number }>('/api/v1/tenant-purchase-orders/audit', toFormData(payload))
+}
+
+// 仅审核通过且符合资金、采购状态校验的订单可反审核；后端支持单笔和批量。
+export function unauditPurchaseOrder(purchaseOrderId: string | string[]): Promise<ApiResponse<{ updated_count: number; purchase_order_ids: string[]; is_audited: number }>> {
+  const idValue = Array.isArray(purchaseOrderId) ? JSON.stringify(purchaseOrderId) : purchaseOrderId
+  return post<{ updated_count: number; purchase_order_ids: string[]; is_audited: number }>('/api/v1/tenant-purchase-orders/unaudit', toFormData({ purchase_order_id: idValue }))
 }
 
 // --- 接口27：采购订单审核预览（预检赠送/预付款溢出） ---
