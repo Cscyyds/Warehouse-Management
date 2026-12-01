@@ -15,7 +15,7 @@
       title="已按所选供应商筛选产品"
       description="仅显示该供应商关联的产品，如需选择其他产品请先返回修改供应商。"
     />
-    <el-form :model="filter" inline size="small" class="filter-form">
+    <el-form :model="filter" :disabled="disabled || confirming" inline size="small" class="filter-form">
       <el-form-item label="产品名称">
         <el-input v-model="filter.name" placeholder="请输入" clearable style="width:160px" @keydown.enter="onSearchEnter($event, handleSearch)" />
       </el-form-item>
@@ -45,7 +45,7 @@
     >
       <!-- 多选模式开启 reserve-selection：配合 row-key，跨页/跨搜索保留已勾选行。
            selectable 用于排除 excludeIds 命中的行（已绑定不可重复选择） -->
-      <el-table-column type="selection" width="55" align="center" :reserve-selection="multiple" :selectable="isRowSelectable" />
+      <el-table-column type="selection" width="55" align="center" :reserve-selection="multiple" :selectable="(row: ProductItem) => !disabled && !confirming && isRowSelectable(row)" />
           <el-table-column type="index" :index="indexMethod" label="" width="55" align="center" />
       <el-table-column prop="product_code" label="产品编码" min-width="180" show-overflow-tooltip />
       <el-table-column prop="product_name" label="产品名称" min-width="150" show-overflow-tooltip>
@@ -54,6 +54,7 @@
           <el-tag v-if="!isRowSelectable(row)" size="small" type="info" class="excluded-tag">{{ excludedIdSet.has(String(row.product_id)) ? '已绑定' : '产品类型不适用' }}</el-tag>
         </template>
       </el-table-column>
+      <slot name="detail-columns">
       <el-table-column prop="is_combined" label="组合商品" width="90" align="center">
         <template #default="{ row }">
           <!-- 字段缺失时显示「-」而非默认「否」：接口漏返回 is_combined 时不再被静默渲染成错误结论 -->
@@ -78,6 +79,7 @@
       <el-table-column prop="unit_name" label="单位" min-width="80" show-overflow-tooltip>
         <template #default="{ row }">{{ row.unit_name || '-' }}</template>
       </el-table-column>
+      </slot>
     </el-table>
     <div class="pagination-bar">
       <el-pagination
@@ -92,8 +94,8 @@
     </div>
     <template #footer>
       <span v-if="multiple" class="selected-count">已选 {{ pickedCount }} 个产品</span>
-      <el-button type="primary" :loading="confirming" :disabled="loading" @click="handleConfirm">确定</el-button>
-      <el-button v-if="!hideReturnButton" @click="handleClose">{{ inline ? '返回明细' : '关闭' }}</el-button>
+      <el-button type="primary" :loading="confirming" :disabled="loading || disabled" @click="handleConfirm">{{ confirmText || '确定' }}</el-button>
+      <el-button v-if="!hideReturnButton" :disabled="confirming || disabled" @click="handleClose">{{ cancelText || (inline ? '返回明细' : '关闭') }}</el-button>
     </template>
   </component>
 </template>
@@ -121,6 +123,11 @@ const InlineProductSelector = defineComponent({
 
 const props = defineProps<{
   modelValue: boolean
+  disabled?: boolean
+  confirmText?: string
+  cancelText?: string
+  /** 可选的异步提交：返回 false 时保留选单与输入，便于校验失败后修正。 */
+  confirmSelection?: (products: ProductItem[]) => Promise<boolean>
   inline?: boolean
   hideReturnButton?: boolean
   inlineTableHeight?: string
@@ -140,6 +147,7 @@ const emit = defineEmits<{
   'update:modelValue': [val: boolean]
   'confirm': [product: ProductItem]
   'confirm-multiple': [products: ProductItem[]]
+  'selection-change': [products: ProductItem[]]
   'closed': []
 }>()
 
@@ -286,6 +294,7 @@ function onPageChange() {
 }
 
 function handleRowClick(row: ProductItem) {
+  if (props.disabled || confirming.value) return
   // 被排除的行（已绑定）不可选中，点击不做任何事
   if (!isRowSelectable(row)) return
   if (multiple.value) {
@@ -302,6 +311,7 @@ function handleRowClick(row: ProductItem) {
 function onSelectionChange(rows: ProductItem[]) {
   if (multiple.value) {
     selectedList.value = rows
+    emit('selection-change', safeProducts(rows.filter(isRowSelectable)))
     return
   }
   if (rows.length <= 1) {
@@ -315,7 +325,7 @@ function onSelectionChange(rows: ProductItem[]) {
 }
 
 async function handleConfirm() {
-  if (confirming.value || loading.value) return
+  if (confirming.value || loading.value || props.disabled) return
   confirming.value = true
   const current = sequence
   try {
@@ -326,6 +336,10 @@ async function handleConfirm() {
       const picked = selectedList.value.filter(isRowSelectable)
       if (!picked.length) {
         ElMessage.warning('请至少选择一个产品')
+        return
+      }
+      if (props.confirmSelection) {
+        if (await props.confirmSelection(safeProducts(picked))) handleClose()
         return
       }
       emit('confirm-multiple', safeProducts(picked))

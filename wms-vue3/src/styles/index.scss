@@ -189,6 +189,21 @@ html.dark ::-webkit-scrollbar-thumb { background: #3A3E47; }
 .el-table .el-scrollbar__bar.is-horizontal {
   height: 12px;
 }
+.wms-table-floating-scrollbar {
+  position: fixed;
+  z-index: 3000;
+  height: 16px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  background: var(--bg-white);
+  border: 1px solid var(--border-color);
+  border-radius: 4px;
+  box-sizing: border-box;
+}
+.wms-table-floating-scrollbar[hidden] { display: none; }
+.wms-table-floating-scrollbar > div { height: 1px; }
+.wms-table-floating-scrollbar::-webkit-scrollbar { height: 12px; }
+.wms-table-floating-scrollbar::-webkit-scrollbar-thumb { background: var(--el-text-color-placeholder); border-radius: 6px; }
 /* ═══════════════════════════════════════════════════════
    Element Plus Global Overrides
    ═══════════════════════════════════════════════════════ */

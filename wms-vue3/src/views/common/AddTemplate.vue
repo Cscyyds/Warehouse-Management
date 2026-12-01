@@ -269,7 +269,7 @@
                     <!-- 字段级说明文字：与上传组分支同一套 getFieldHint。
                          普通字段此前漏渲染（hint 只在上传组件分支生效），导致 email/手机号/
                          外部编号以及本次「应付金额扣减超额提示」等配置全部是死配置 -->
-                    <div v-if="getFieldHint(field)" class="field-hint">{{ getFieldHint(field) }}</div>
+                    <div v-if="getFieldHint(field)" :class="['field-hint', { 'field-hint-error': isRefundHintError(field) }]">{{ getFieldHint(field) }}</div>
                   </el-form-item>
                 </el-col>
                 <el-col v-if="field.type === 'image-upload'" :span="field.span || 24" :key="'img-' + field.key">
@@ -345,7 +345,7 @@
                     </div>
                     <!-- 字段级说明文字：hint 可传函数按当前表单值动态生成（如「已绑定不可改」提示），
                          禁用态控件本身不显示 placeholder，靠这里给出可见原因 -->
-                    <div v-if="getFieldHint(field)" class="field-hint">{{ getFieldHint(field) }}</div>
+                    <div v-if="getFieldHint(field)" :class="['field-hint', { 'field-hint-error': isRefundHintError(field) }]">{{ getFieldHint(field) }}</div>
                   </el-form-item>
                 </el-col>
                 <el-col v-if="field.type === 'dynamic-table'" :span="24" :key="'dt-' + field.key">
@@ -424,7 +424,7 @@
                             </el-table-column>
                             <el-table-column v-if="config?.type === 'purchaseReturn'" fixed="right" label="冲减状态" :width="220" align="center">
                               <template #default="{ row }">
-                                <PurchaseReturnDeductionStatus :row="row" :editable="canMutateTable(field.key)" @select="openDeductionDialog(row)" @records="openDeductionRecords(row)" />
+                                <PurchaseReturnDeductionStatus :row="row" :editable="canMutateTable(field.key)" @select="openDeductionDialog(row)" />
                               </template>
                             </el-table-column>
                             <el-table-column fixed="right" v-if="canMutateTable(field.key)" label="操作" :width="global_opt_width" align="center">
@@ -575,16 +575,14 @@
     </template>
   </el-dialog>
 
-      <DeductionRecordsDialog
-        v-model="deductionRecordsDialogVisible"
-        :purchase-return-item-id="deductionRecordsItemId"
-      />
     </div>
   </div>
 </template>
 
 <script setup lang="ts">
+import { otherPaymentRefundPreview, otherReceiptRefundPreview, selectOtherPaymentRefund } from '@/utils/otherPaymentRefund'
 import { focusDetailCell, focusFirstDetailEditor } from '@/utils/detailTableInteraction'
+import { updateDocumentAndResetAudit } from '@/utils/documentAuditReset'
 
 const detailValidation = ref<{ field: string; message: string } | null>(null)
 function handleDetailValidation(event: Event) {
@@ -601,6 +599,7 @@ import { ElMessage } from 'element-plus'
 import { ArrowLeft, Delete, Upload, Search, WarningFilled, Plus, Picture, Document } from '@element-plus/icons-vue'
 import { useSensitiveFields } from '@/composables/useSensitiveFields'
 import { useSensitiveForm } from '@/composables/useSensitiveForm'
+import { useSimpleModeStatus } from '@/composables/useSimpleModeStatus'
 import { clearSensitivePaths } from '@/utils/sensitiveFields'
 import type { FormSaveContext } from '@/utils/sensitiveForm'
 import { getSceneConfig, type FieldConfig, type ExtraActionConfig } from '@/config/formConfigs'
@@ -649,7 +648,6 @@ const { isTabletDown } = useBreakpoint()
 const formGutter = computed(() => (isTabletDown.value ? 8 : 16))
 import PendingReturnSelectDialog from '@/views/purchase/PendingReturnSelectDialog.vue'
 import DeductionReceiptSelectDialog from '@/views/purchase/DeductionReceiptSelectDialog.vue'
-import DeductionRecordsDialog from '@/views/purchase/DeductionRecordsDialog.vue'
 import UnpaidOrderSelectDialog from '@/views/finance/UnpaidOrderSelectDialog.vue'
 import SalesReturnItemSelectDialog from '@/views/sales/SalesReturnItemSelectDialog.vue'
 import SalesReturnSelectDialog from '@/views/sales/SalesReturnSelectDialog.vue'
@@ -804,8 +802,6 @@ function onNoOrderProductConfirm(rows: NoOrderProductRow[]) {
 
 const deductionDialogVisible = ref(false)
 const deductionDialogRow = ref<any>(null)
-const deductionRecordsDialogVisible = ref(false)
-const deductionRecordsItemId = ref('')
 const imageFileMap = reactive<Record<string, any[]>>({})
 const fileFileMap = reactive<Record<string, any[]>>({})
 const fieldOptions = reactive<Record<string, { label: string; value: string | number }[]>>({})
@@ -1035,6 +1031,10 @@ const visibleContentExtraActions = computed(() => visibleExtraActions.value.filt
 const isEdit = computed(() => formQuery.mode === 'edit')
 const isReadonly = computed(() => formQuery.readonly === '1')
 const editId = computed(() => formQuery.id as string | undefined)
+const { enabled: simpleModeEnabled, refresh: refreshSimpleMode } = useSimpleModeStatus()
+onMounted(() => {
+  if (formQuery.type === 'salesOrder' && !isEdit.value && !isReadonly.value) refreshSimpleMode()
+})
 
 const permissionStore = usePermissionStore()
 const canOpenFifo = computed(() => {
@@ -1106,7 +1106,7 @@ async function saveFifo() {
     const changes = fifoChanges.value.flatMap(({ row, xjxc }) => row.sales_order_item_id
       ? [{ sales_order_item_id: row.sales_order_item_id, xjxc }]
       : [])
-    await updateSalesOrderItems(fifoOrderId.value, changes)
+    await updateDocumentAndResetAudit('salesOrder', fifoOrderId.value, () => updateSalesOrderItems(fifoOrderId.value, changes))
     if (editId.value === fifoOrderId.value && localStorage.getItem('token') === formSession) {
       for (const change of changes) {
         const row = (dynamicTableData.items || []).find(item => item.sales_order_item_id === change.sales_order_item_id)
@@ -1211,7 +1211,9 @@ function isTableCellDisabled(field: FieldConfig, col: any) {
   return isReadonly.value || !!col.disabled || sensitiveForm.policy.value?.editable(`${field.key}[].${col.key}`) === false || (!!sensitiveForm.binding?.relations?.[field.key] && col.key !== 'remark' && col.key !== 'preset_purchase_price' && col.key !== 'sale_price' && !canMutateTable(field.key))
 }
 function visibleTableColumns(field: FieldConfig) {
-  return (field.columns || []).filter(col => !(isEdit.value && col.hideInEdit) && sensitiveForm.policy.value?.visible(`${field.key}[].${col.key}`) !== false)
+  return (field.columns || []).filter(col => !(isEdit.value && col.hideInEdit)
+    && !(config.value?.type === 'salesOrder' && !isEdit.value && !isReadonly.value && simpleModeEnabled.value === true && field.key === 'items' && col.key === 'xjxc')
+    && sensitiveForm.policy.value?.visible(`${field.key}[].${col.key}`) !== false)
 }
 function scrubHiddenFormValues() {
   const policy = sensitiveForm.policy.value
@@ -1405,6 +1407,17 @@ function resolveFieldOptions(field: FieldConfig): { label: string; value: string
  * 字段说明文字（hint 可传函数按当前表单值动态生成，如「已绑定不可改」提示）。
  * 只读态一律不渲染：此时提示里的「可在此设置 / 已填写不可改」等话术与纯查看语境不符。
  */
+function isRefundHintError(field: FieldConfig): boolean {
+  if (isEdit.value || isReadonly.value) return false
+  if (config.value?.type === 'otherReceipt' && field.key === 'actual_receipt_amount') {
+    return !!otherReceiptRefundPreview(formData).error
+  }
+  if (config.value?.type === 'otherPayment' && field.key === 'actual_payment_amount') {
+    return !!otherPaymentRefundPreview(formData).error
+  }
+  return false
+}
+
 function getFieldHint(field: FieldConfig): string {
   const hint = field.hint
   if (!hint || isReadonly.value) return ''
@@ -2219,6 +2232,13 @@ function onPurchaseReturnConfirm(item: any) {
   if (!key) return
   formData[key] = item.purchase_return_id
   formData[key + '_label'] = item.return_no
+  if (config.value?.type === 'otherReceipt' && !isEdit.value) {
+    formData._receipt_refund_selection = { id: item.purchase_return_id,
+      remaining_refundable_balance: item.remaining_refundable_balance,
+      remaining_refundable_prepayment: item.remaining_refundable_prepayment,
+      remaining_refundable_gift: item.remaining_refundable_gift,
+      remaining_refundable_total: item.remaining_refundable_total }
+  }
 }
 
 function onSalesOrderConfirm(order: any) {
@@ -2229,6 +2249,7 @@ function onSalesOrderConfirm(order: any) {
 }
 
 function onSalesReturnConfirm(item: any) {
+  if (config.value?.type === 'otherPayment') selectOtherPaymentRefund(formData, item)
   const key = dialogFieldKey.value
   if (!key) return
   formData[key] = item.sales_return_id
@@ -2336,6 +2357,27 @@ function recalcComputedFields() {
 
 // 任意表单字段变化后，重新计算所有 computed 字段（如"最低销售价格"）
 watch(formData, recalcComputedFields, { deep: true })
+
+// 新增采购退款：按候选单剩余额度实时预览，清空或更换单据不保留旧分项。
+watch(formData, () => {
+  if (config.value?.type !== 'otherReceipt' || isEdit.value) return
+  const preview = otherReceiptRefundPreview(formData)
+  formData.remaining_refundable_total = preview.total
+  formData._refund_balance_amount = preview.balance
+  formData.actual_refund_prepayment = preview.prepayment
+  formData.actual_refund_gift_amount = preview.gift
+}, { deep: true })
+
+// 仅退款场景更新禁用输入框；不修改用户输入的本次退款总额。
+watch(formData, () => {
+  if (config.value?.type !== 'otherPayment' || isEdit.value || isReadonly.value) return
+  const preview = otherPaymentRefundPreview(formData)
+  formData._refund_balance_amount = preview.balance
+  formData.remaining_refundable_total = preview.total
+  formData.actual_refund_prepayment = preview.prepayment
+  formData.actual_refund_gift_amount = preview.gift
+}, { deep: true })
+
 
 /**
  * 选中带 syncTo 的字段后，把当前完整值（如「省份 / 城市」）自动同步写入目标字段（如收货地址）。
@@ -2740,15 +2782,6 @@ function onDeductionConfirm(deductions: Array<{ purchase_receipt_item_id: string
   }
 }
 
-function openDeductionRecords(row: any) {
-  if (!row.purchase_return_item_id) {
-    ElMessage.warning('该明细暂无冲减记录')
-    return
-  }
-  deductionRecordsItemId.value = row.purchase_return_item_id
-  deductionRecordsDialogVisible.value = true
-}
-
 async function removeDynamicRow(key: string, index: number) {
   if (!canMutateTable(key)) return
   try {
@@ -2779,16 +2812,16 @@ async function removeDynamicRow(key: string, index: number) {
       ElMessage.success('删除成功')
       return
     }
-    if (type === 'salesOrder' && key === 'items' && isEdit.value && salesOrderItemId) {
-      await deleteSalesOrderItem(salesOrderItemId)
+    if (type === 'salesOrder' && key === 'items' && isEdit.value && editId.value && salesOrderItemId) {
+      await updateDocumentAndResetAudit('salesOrder', editId.value, () => deleteSalesOrderItem(salesOrderItemId))
       dynamicTableData[key]?.splice(index, 1)
       ElMessage.success('删除成功')
       return
     }
     // ===== 采购订单明细删除 =====
     const purchaseOrderItemId = String(row?.purchase_order_item_id || '').trim()
-    if (type === 'purchaseOrder' && key === 'items' && isEdit.value && purchaseOrderItemId) {
-      await deletePurchaseOrderItem(purchaseOrderItemId)
+    if (type === 'purchaseOrder' && key === 'items' && isEdit.value && editId.value && purchaseOrderItemId) {
+      await updateDocumentAndResetAudit('purchaseOrder', editId.value, () => deletePurchaseOrderItem(purchaseOrderItemId))
       dynamicTableData[key]?.splice(index, 1)
       ElMessage.success('删除成功')
       return
@@ -2954,7 +2987,7 @@ function handleReset() {
   detailValidation.value = null
   Object.keys(organizationErrors).forEach(key => delete organizationErrors[key])
   if (submitting.value || loading.value) return
-  if ((sensitiveForm.binding || config.value?.type === 'organization') && isEdit.value && detailLoaded.value) {
+  if ((sensitiveForm.binding || config.value?.type === 'organization' || config.value?.type === 'otherPayment') && isEdit.value && detailLoaded.value) {
     clearTreePickState()
     Object.keys(formData).forEach(key => delete formData[key])
     Object.keys(dynamicTableData).forEach(key => delete dynamicTableData[key])
@@ -2965,6 +2998,15 @@ function handleReset() {
   }
   Object.keys(tabErrors).forEach(k => { delete tabErrors[Number(k)] })
   scrubHiddenFormValues()
+  if (config.value?.type === 'otherReceipt' && !isEdit.value) {
+    delete formData._receipt_refund_selection
+    formData.remaining_refundable_total = ''
+  }
+  if (config.value?.type === 'otherPayment' && !isEdit.value) {
+    for (const key of Object.keys(formData)) {
+      if (key.startsWith('_refund_') || key.startsWith('remaining_refundable_')) delete formData[key]
+    }
+  }
   recalcComputedFields()
 }
 
@@ -3732,6 +3774,7 @@ onUnmounted(() => {
 .inline-tree-owner-hint { margin-right: 12px; font-size: 12px; color: var(--el-text-color-secondary); white-space: nowrap; }
 /* 字段级说明文字（FieldConfig.hint）：位于控件下方，禁用态用于说明「为什么不能改」 */
 .field-hint { margin-top: 4px; font-size: 12px; line-height: 1.4; color: var(--el-text-color-secondary); }
+.field-hint-error { color: var(--el-color-danger, #f56c6c); font-size: 15px; font-weight: 600; line-height: 1.6; }
 .inline-tree-search { width: 240px; margin-right: auto; }
 /* 顶级模块名称加重，与子级（按钮/权限）拉开层级 */
 .inline-check-tree > :deep(.el-tree-node) > .el-tree-node__content .el-tree-node__label {

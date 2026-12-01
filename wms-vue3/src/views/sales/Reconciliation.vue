@@ -80,7 +80,7 @@
             <el-button v-perm="'GET /api/v1/tenant-sales-reconciliation/detail'" link type="primary" size="small" @click="showDetail(row)">查看</el-button>
             <el-button v-if="row.audit_status === 0" v-perm="'POST /api/v1/tenant-sales-reconciliation/audit'" link type="success" size="small" @click="audit(row, 1)">审核</el-button>
             <el-button v-if="row.audit_status === 0" v-perm="'POST /api/v1/tenant-sales-reconciliation/audit'" link type="danger" size="small" @click="audit(row, 3)">审核失败</el-button>
-            <el-button v-if="row.audit_status === 1" v-perm="'POST /api/v1/tenant-sales-reconciliation/audit'" link type="warning" size="small" @click="audit(row, 2)">反审核</el-button>
+            <el-button v-if="row.audit_status === 1" v-perm="'POST /api/v1/tenant-sales-reconciliation/unaudit'" link type="warning" size="small" @click="audit(row, 2)">反审核</el-button>
             <el-button v-if="row.audit_status === 2 || row.audit_status === 3" v-perm="'POST /api/v1/tenant-sales-reconciliation/audit'" link type="info" size="small" @click="audit(row, 0)">重置</el-button>
           </template>
         </el-table-column>
@@ -102,7 +102,7 @@ import { ref, reactive, onMounted, computed } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { Plus } from '@element-plus/icons-vue'
-import { getSalesReconciliationList, auditSalesReconciliation } from '@/api'
+import { getSalesReconciliationList, auditSalesReconciliation, unauditSalesReconciliation } from '@/api'
 import ListTemplate from '@/views/common/ListTemplate.vue'
 import { useTableSkeleton } from '@/composables/useTableSkeleton'
 import { createAmountSummary } from '@/composables/useTableSummary'
@@ -196,7 +196,11 @@ async function audit(row: any, status: 0 | 1 | 2 | 3) {
   const action = actionMap[status] || '操作'
   try { await confirmAction(`确认${action} ${row.reconciliation_no}？`, '提示') } catch { return }
   try {
-    await auditSalesReconciliation([row.reconciliation_id], status)
+    if (status === 2) {
+      await unauditSalesReconciliation([row.reconciliation_id])
+    } else {
+      await auditSalesReconciliation([row.reconciliation_id], status)
+    }
     ElMessage.success(`${action}成功`)
     loadData()
   } catch { /* 拦截器已提示错误 */ }

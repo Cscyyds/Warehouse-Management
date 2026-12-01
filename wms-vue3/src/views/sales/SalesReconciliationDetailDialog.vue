@@ -112,6 +112,7 @@
 
 <script setup lang="ts">
 import { showErrorDialog } from '@/utils/errorFeedback'
+import { resetUnauditedDocumentAfterUpdate } from '@/utils/documentAuditReset'
 import { ref, computed, watch } from 'vue'
 import { ElMessage } from 'element-plus'
 import {
@@ -143,7 +144,7 @@ const showOrderPicker = ref(false)
 const showReturnPicker = ref(false)
 const detail = ref<SalesReconciliationItem | null>(null)
 
-const isEditable = computed(() => detail.value?.audit_status === 0)
+const isEditable = computed(() => detail.value?.audit_status === 0 || detail.value?.audit_status === 2)
 
 function formatMoney(val: string | number | null | undefined) {
   if (val == null || val === '') return '-'
@@ -196,7 +197,7 @@ async function handleAddOrders(orders: UnpaidSalesOrderItem[]) {
       detail.value.reconciliation_id,
       orders.map(o => o.sales_order_id)
     )
-    detail.value = res.data
+    await acceptDetailUpdate(res.data)
     ElMessage.success('销售明细新增成功')
     emit('updated')
   } catch (err: any) {
@@ -211,7 +212,7 @@ async function handleAddReturns(returns: PayableSalesReturnItem[]) {
       detail.value.reconciliation_id,
       returns.map(r => r.sales_return_id)
     )
-    detail.value = res.data
+    await acceptDetailUpdate(res.data)
     ElMessage.success('退货明细新增成功')
     emit('updated')
   } catch (err: any) {
@@ -224,7 +225,7 @@ async function handleRemoveOrder(salesOrderId: string) {
   removing.value = true
   try {
     const res = await removeSalesReconciliationOrders(detail.value.reconciliation_id, [salesOrderId])
-    detail.value = res.data
+    await acceptDetailUpdate(res.data)
     ElMessage.success('已移除')
     emit('updated')
   } catch (err: any) {
@@ -239,7 +240,7 @@ async function handleRemoveReturn(salesReturnId: string) {
   removing.value = true
   try {
     const res = await removeSalesReconciliationReturns(detail.value.reconciliation_id, [salesReturnId])
-    detail.value = res.data
+    await acceptDetailUpdate(res.data)
     ElMessage.success('已移除')
     emit('updated')
   } catch (err: any) {
@@ -247,6 +248,11 @@ async function handleRemoveReturn(salesReturnId: string) {
   } finally {
     removing.value = false
   }
+}
+async function acceptDetailUpdate(data: SalesReconciliationItem) {
+  detail.value = data
+  await resetUnauditedDocumentAfterUpdate('salesReconciliation', data.reconciliation_id)
+  await loadDetail()
 }
 </script>
 

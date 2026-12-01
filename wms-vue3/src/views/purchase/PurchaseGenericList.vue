@@ -95,7 +95,7 @@
       <el-button v-if="canWrite && scene.showAudit" v-perm="scene.permEndpoints?.audit" :disabled="selectedRows.length === 0" @click="handleBatchAudit('已审核')">
         <el-icon><Check /></el-icon>审核
       </el-button>
-      <el-button v-if="canWrite && scene.showAudit" v-perm="scene.permEndpoints?.unaudit || scene.permEndpoints?.audit" :disabled="selectedRows.length === 0" @click="handleBatchAudit('未审核')">
+      <el-button v-if="canWrite && scene.showAudit" v-perm="scene.permEndpoints?.unaudit" :disabled="selectedRows.length === 0" @click="handleBatchAudit('未审核')">
         <el-icon><Back /></el-icon>反审核
       </el-button>
       <el-button v-if="canWrite && scene.showPurchaseStatus" v-perm="scene.permEndpoints?.purchaseStatus" :disabled="selectedRows.length === 0" @click="handleBatchConfirmPurchaseStatus">
@@ -739,6 +739,7 @@ const scenes: Record<string, SceneConfig> = {
       update: 'POST /api/v1/tenant-purchase-returns/update',
       delete: 'POST /api/v1/tenant-purchase-returns/delete',
       audit: 'POST /api/v1/tenant-purchase-returns/audit',
+      unaudit: 'POST /api/v1/tenant-purchase-returns/unaudit',
       sendWarehouse: 'POST /api/v1/tenant-purchase-returns/warehouse/status/update',
       cancelSend: 'POST /api/v1/tenant-purchase-returns/warehouse/cancel-send',
     },
@@ -779,8 +780,6 @@ const scenes: Record<string, SceneConfig> = {
       { key: 'return_price', label: '退货单价', width: 110, money: true, sortable: true },
       { key: 'return_qty', label: '退货数量', width: 110, sortable: true },
       { key: 'actual_return_qty', label: '实际退货数量', width: 120, sortable: true },
-      { key: 'planned_return_amount', label: '计划退货金额', width: 130, money: true, sortable: true },
-      { key: 'actual_return_amount', label: '实际退货金额', width: 130, money: true, sortable: true },
       { key: 'warehouse_status', label: '出库状态', width: 100, tag: true, sortable: true, enum: { '0': '待出库', '1': '已出库' } },
       { key: 'formal_return_date', label: '退货日期', width: 200, sortable: true },
       { key: 'created_at', label: '创建时间', width: 200, sortable: true }
@@ -1290,7 +1289,7 @@ async function handleAuditPreviewConfirm() {
     auditPreviewDialog.visible = false
     loadData()
   } catch {
-    showErrorDialog('审核失败')
+    // 请求层已展示后端错误详情，避免重复弹窗。
   } finally {
     auditPreviewDialog.submitting = false
   }

@@ -60,7 +60,7 @@
       </div>
     </el-header>
     <el-container class="body-container">
-      <el-aside :width="sidebarCollapsed ? '0px' : '220px'" :class="['aside', { 'aside-collapsed': sidebarCollapsed }]">
+      <el-aside :width="sidebarCollapsed ? '0px' : '230px'" :class="['aside', { 'aside-collapsed': sidebarCollapsed }]">
         <div class="user-card">
           <el-avatar :size="48" :src="userStore.avatarUrl || undefined" :icon="userStore.avatarUrl ? undefined : UserFilled" />
           <div class="user-info">
@@ -526,7 +526,9 @@ const sideMenuMap: Record<string, MenuItem[]> = {
       { index: '/purchase/supplier-type', title: '供应商类型', icon: 'Collection' },
       { index: '/purchase/supplier', title: '供应商档案', icon: 'Tickets' },
       { index: '/purchase/supplier/credit', title: '供应商授信', icon: 'CreditCard' },
-      { index: '/purchase/supplier/gift', title: '供应商赠送金额', icon: 'Present' }
+      { index: '/purchase/supplier/prepayment', title: '供应商预存款与预付款', icon: 'Wallet' },
+      { index: '/purchase/supplier/gift', title: '供应商赠送金额', icon: 'Present' },
+      { index: '/purchase/report/supplier-balance', title: '供应商余额表', icon: 'Coin' }
     ]},
     { index: 'order', title: '采购单据', icon: 'Document', children: [
       { index: '/purchase/order', title: '采购订单', icon: 'DocumentAdd' },
@@ -539,8 +541,7 @@ const sideMenuMap: Record<string, MenuItem[]> = {
     ]},
     { index: 'report', title: '采购报表', icon: 'DataAnalysis', children: [
       { index: '/purchase/report/return-summary', title: '采购退货汇总表', icon: 'TrendCharts' },
-      { index: '/purchase/report/inbound-detail', title: '采购入库单明细', icon: 'List' },
-      { index: '/purchase/report/supplier-balance', title: '供应商余额表', icon: 'Coin' }
+      { index: '/purchase/report/inbound-detail', title: '采购入库单明细', icon: 'List' }
     ]}
   ],
   sales: [
@@ -1306,5 +1307,24 @@ watch(() => route.fullPath, () => {
   .topbar-icon { width: 28px; height: 28px; }
   .nav-item { padding: 4px 6px; font-size: 14px; }
   .main-content { padding: 6px; }
+}
+/* 长菜单名称在窄侧栏中换行，菜单项随文字高度扩展。 */
+.aside :deep(.el-menu-item) {
+  height: auto;
+  min-height: 44px;
+  padding-top: 8px;
+  padding-bottom: 8px;
+  line-height: 1.4;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.aside :deep(.el-menu-item > span) {
+  flex: 1 1 0;
+  min-width: 0;
+  line-height: 1.4;
+  white-space: normal !important;
+  overflow: visible;
+  overflow-wrap: anywhere;
+  text-overflow: clip;
 }
 </style>

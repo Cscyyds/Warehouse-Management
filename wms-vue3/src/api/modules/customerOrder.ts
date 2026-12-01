@@ -69,7 +69,11 @@ export function deleteCustomerOrder(customer_order_id: string) { return post<{ c
 export function createCustomerOrderItems(customer_order_id: string, items: unknown[]) { return post<CustomerOrder>('/api/v1/tenant-customer-orders/items/create', form({ customer_order_id, items: JSON.stringify(items) })) }
 export function updateCustomerOrderItems(customer_order_id: string, items: unknown[]) { return post<CustomerOrder>('/api/v1/tenant-customer-orders/items/update', form({ customer_order_id, items: JSON.stringify(items) })) }
 export function deleteCustomerOrderItem(customer_order_item_id: string) { return post<CustomerOrder>('/api/v1/tenant-customer-orders/items/delete', form({ customer_order_item_id })) }
-export function auditCustomerOrder(customer_order_ids: string[], audit_status: number) { return post<CustomerOrder>('/api/v1/tenant-customer-orders/audit', form({ customer_order_id: JSON.stringify(customer_order_ids), audit_status })) }
+export function auditCustomerOrder(customer_order_ids: string[], audit_status: 0 | 1 | 3) { return post<CustomerOrder>('/api/v1/tenant-customer-orders/audit', form({ customer_order_id: JSON.stringify(customer_order_ids), audit_status })) }
+/** 客户订货单反审核（支持单个或批量），仅提交单据 ID。 */
+export function unauditCustomerOrder(customer_order_ids: string[]): Promise<ApiResponse<unknown>> {
+  return post('/api/v1/tenant-customer-orders/unaudit', form({ customer_order_id: JSON.stringify(customer_order_ids) }))
+}
 export function deleteCustomerOrderFiles(customer_order_id: string, file_urls: string[], kind: 'images' | 'attachments') { return post<{ deleted_count: number }>(`/api/v1/tenant-customer-orders/${kind}/delete`, form({ customer_order_id, file_urls: JSON.stringify(file_urls) })) }
 export function getCustomerOrderList(params: Record<string, unknown>, config?: RequestConfig) { return get<CustomerOrderPage>('/api/v1/tenant-customer-orders/list', params, config) }
 export function searchCustomerOrders(params: Record<string, unknown>, config?: RequestConfig) { return get<CustomerOrderPage>('/api/v1/tenant-customer-orders/search', params, config) }

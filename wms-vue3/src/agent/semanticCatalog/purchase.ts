@@ -28,6 +28,12 @@ export const purchaseSemanticPages: AgentSemanticPageMap = {
     ['供应商还有多少授信', '查看供货商额度'],
     ['客户授信', '供应商余额'],
   ),
+  'purchase.supplier.prepayment': semanticPage(
+    '查看供应商统一的预存款与预付款余额、资金变动流水和使用明细。',
+    ['供应商预存款', '供应商预付款', '供货商预付余额'],
+    ['查看供应商预存款', '供应商预付款还剩多少'],
+    ['客户预付款', '新增预付款单', '供应商往来余额'],
+  ),
   'purchase.supplier.gift': semanticPage(
     '查看和调整供应商提供的赠送金额余额。',
     ['供应商赠送金额', '供应商赠款', '供货商赠送余额'],

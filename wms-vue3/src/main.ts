@@ -11,6 +11,7 @@ import * as ElementPlusIconsVue from '@element-plus/icons-vue'
 import './styles/index.scss'
 import { initializePageAgent } from '@/plugins/pageAgent'
 import { installTableColumnResizeEnhancer } from '@/utils/tableColumnResizeEnhancer'
+import { installTableHorizontalScrollbar } from '@/utils/tableHorizontalScrollbar'
 import { vPerm } from '@/directives/perm'
 import { onSessionExpired } from '@/utils/session'
 
@@ -47,6 +48,7 @@ app.config.errorHandler = (err, _instance, info) => {
 
 /* 全局统一：放大 el-table 表头列宽拖拽命中区，所有页面保持一致 */
 installTableColumnResizeEnhancer()
+installTableHorizontalScrollbar()
 installDetailTableKeyboard()
 
 // 会话失效（令牌过期/无效）的统一出口：清掉该类会话并跳对应登录页。

@@ -59,7 +59,7 @@
               <el-button v-perm="'GET /api/v1/tenant-customer-orders/detail'" link type="primary" size="small" @click="openDetail(row)">详情</el-button>
               <el-button v-perm="'GET /api/v1/tenant-customer-orders/print/pdf'" :loading="printingId === row.customer_order_id" link type="primary" size="small" @click="handlePrintPdf(row)">打印</el-button>
               <el-button v-if="row.audit_status === 0" v-perm="'POST /api/v1/tenant-customer-orders/audit'" link type="success" size="small" @click="handleAudit(row, 1)">审核</el-button>
-              <el-button v-if="row.audit_status === 1" v-perm="'POST /api/v1/tenant-customer-orders/audit'" link type="warning" size="small" @click="handleAudit(row, 2)">反审核</el-button>
+              <el-button v-if="row.audit_status === 1" v-perm="'POST /api/v1/tenant-customer-orders/unaudit'" link type="warning" size="small" @click="handleAudit(row, 2)">反审核</el-button>
               <el-button v-if="row.audit_status === 2 || row.audit_status === 3" v-perm="'POST /api/v1/tenant-customer-orders/audit'" link type="info" size="small" @click="handleAudit(row, 0)">重置</el-button>
               <el-button v-if="row.audit_status !== 1" v-perm="'POST /api/v1/tenant-customer-orders/delete'" link type="danger" size="small" @click="handleDelete(row)">删除</el-button>
             </div>
@@ -129,7 +129,7 @@ import { ElMessage } from 'element-plus'
 import { Plus, Check, Printer } from '@element-plus/icons-vue'
 import ListTemplate from '@/views/common/ListTemplate.vue'
 import { useTableSkeleton } from '@/composables/useTableSkeleton'
-import { getCustomerOrderList, searchCustomerOrders, deleteCustomerOrder, auditCustomerOrder, getCustomerOrderDetail, printCustomerOrderPdf, type CustomerOrder } from '@/api/modules/customerOrder'
+import { getCustomerOrderList, searchCustomerOrders, deleteCustomerOrder, auditCustomerOrder, unauditCustomerOrder, getCustomerOrderDetail, printCustomerOrderPdf, type CustomerOrder } from '@/api/modules/customerOrder'
 import { downloadPdf } from '@/utils/download'
 import PdfExportDialog from '@/components/PdfExportDialog.vue'
 import type { PdfExportSnapshot } from '@/utils/pdfExport'
@@ -264,11 +264,15 @@ async function onPdfDialogConfirm(snapshot: PdfExportSnapshot) {
 }
 
 const AUDIT_ACTIONS: Record<number, string> = { 0: '重置', 1: '审核', 2: '反审核', 3: '审核失败' }
-async function handleAudit(row: CustomerOrder, status: number) {
+async function handleAudit(row: CustomerOrder, status: 0 | 1 | 2 | 3) {
   const action = AUDIT_ACTIONS[status] || '操作'
   try {
     await confirmAction(`确认${action} ${row.order_no}？`, '提示', { type: 'warning' })
-    await auditCustomerOrder([row.customer_order_id], status)
+    if (status === 2) {
+      await unauditCustomerOrder([row.customer_order_id])
+    } else {
+      await auditCustomerOrder([row.customer_order_id], status)
+    }
   } catch { return }
   ElMessage.success(`${action}成功`)
   loadData()

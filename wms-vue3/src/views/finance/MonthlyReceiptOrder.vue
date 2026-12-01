@@ -73,8 +73,9 @@
           <template #default="{ row }">
             <el-button v-perm="'POST /api/v1/tenant-finance/monthly-receipt-orders/update'" link type="primary" size="small" @click="handleEdit(row)">编辑</el-button>
             <el-button v-perm="'GET /api/v1/tenant-finance/monthly-receipt-orders/detail'" link type="primary" size="small" @click="handleItems(row)">明细</el-button>
-            <el-button v-perm="'POST /api/v1/tenant-finance/monthly-receipt-orders/void'" link type="warning" size="small" @click="handleVoid(row)" :disabled="row.status === 2">作废</el-button>
-            <el-button v-perm="'POST /api/v1/tenant-finance/monthly-receipt-orders/delete'" link type="danger" size="small" @click="handleDelete(row)">删除</el-button>
+            <el-button v-perm="'POST /api/v1/tenant-finance/monthly-receipt-orders/void'" link type="warning" size="small" @click="handleVoid(row)" :disabled="row.status === 2">作废
+              
+            </el-button>
           </template>
         </el-table-column>
       </el-table>

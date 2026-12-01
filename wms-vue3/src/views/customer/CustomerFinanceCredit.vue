@@ -20,7 +20,6 @@
     <template #search>
       <el-form :model="searchForm" inline size="default">
         <el-form-item label="客户名称"><el-input @keydown.enter="onSearchEnter($event, handleSearch)" v-model="searchForm.customerName" placeholder="请输入" clearable style="width:140px" /></el-form-item>
-        <el-form-item label="客户ID"><el-input @keydown.enter="onSearchEnter($event, handleSearch)" v-model="searchForm.customerId" placeholder="请输入" clearable style="width:130px" /></el-form-item>
         <el-form-item>
           <el-button type="primary" @click="handleSearch">查询</el-button>
           <el-button @click="handleReset">重置</el-button>
@@ -94,7 +93,7 @@ import { useTableSort } from '@/composables/useTableSort'
 
 const tableData = ref<CreditSummaryItem[]>([])
 const getSummaries = createAmountSummary(['credit_amount', 'used_credit_amount', 'remaining_credit_amount'])
-const searchForm = reactive({ customerName: '', customerId: '' })
+const searchForm = reactive({ customerName: '' })
 const pagination = reactive({ page: 1, pageSize: 20, total: 0 })
 const router = useRouter()
 const { sortBy, sortOrder, handleSortChange } = useTableSort(loadData)
@@ -165,16 +164,12 @@ async function loadData() {
   loading.value = true
   try {
     let res
-    if (searchForm.customerName || searchForm.customerId) {
+    if (searchForm.customerName) {
       const searchField: string[] = []
       const searchValue: Record<string, unknown> = {}
       if (searchForm.customerName) {
         searchField.push('customer_name')
         searchValue.customer_name = searchForm.customerName
-      }
-      if (searchForm.customerId) {
-        searchField.push('customer_id')
-        searchValue.customer_id = searchForm.customerId
       }
       res = await searchCreditSummary({
         search_field: JSON.stringify(searchField),
@@ -207,7 +202,7 @@ function handleRowClick(row: { customer_id: string }) {
 }
 
 function handleSearch() { pagination.page = 1; loadData() }
-function handleReset() { Object.assign(searchForm, { customerName: '', customerId: '' }); handleSearch() }
+function handleReset() { Object.assign(searchForm, { customerName: '' }); handleSearch() }
 
 const exportColumns = [
   { key: 'customer_name', label: '客户名称' },

@@ -65,6 +65,9 @@
             <template #default="{ row }">{{ row.sales_order_no || '-' }}</template>
           </el-table-column>
           <el-table-column prop="return_amount" label="退款金额" width="110" align="right" show-overflow-tooltip />
+          <el-table-column prop="remaining_refundable_total" label="总待退金额" width="120" align="right" show-overflow-tooltip>
+            <template #default="{ row }">{{ row.remaining_refundable_total ?? '-' }}</template>
+          </el-table-column>
           <el-table-column prop="return_date" label="退货日期" width="110" show-overflow-tooltip>
             <template #default="{ row }">{{ row.return_date || '-' }}</template>
           </el-table-column>

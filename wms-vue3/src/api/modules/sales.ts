@@ -666,9 +666,15 @@ export function deleteSalesReturnV2(salesReturnId: string): Promise<ApiResponse<
 }
 
 // SR7：审核
-export function auditSalesReturnV2(salesReturnId: string | string[], auditStatus: number): Promise<ApiResponse<unknown>> {
+export function auditSalesReturnV2(salesReturnId: string | string[], auditStatus: 1 | 3): Promise<ApiResponse<unknown>> {
   const idValue = Array.isArray(salesReturnId) ? JSON.stringify(salesReturnId) : salesReturnId
   return post(`${RETURN_BASE}/audit`, toMultipart({ sales_return_id: idValue, audit_status: String(auditStatus) }))
+}
+
+// 销售退货单反审核：仅提交单据 ID，支持单个和批量。
+export function unauditSalesReturnV2(salesReturnId: string | string[]): Promise<ApiResponse<unknown>> {
+  const idValue = Array.isArray(salesReturnId) ? JSON.stringify(salesReturnId) : salesReturnId
+  return post(`${RETURN_BASE}/unaudit`, toMultipart({ sales_return_id: idValue }))
 }
 
 // SR8：发送仓库（批量）
@@ -805,11 +811,18 @@ export function getSalesReconciliationDetail(reconciliation_id: string): Promise
   return get<SalesReconciliationItem>(`${RECON_BASE}/detail`, { reconciliation_id })
 }
 
-/** 审核销售对账单（支持单个或批量，reconciliation_id 传 JSON 数组字符串；四态：0未审核 1审核通过 2已反审核 3审核失败） */
-export function auditSalesReconciliation(reconciliation_ids: string[], audit_status: SalesAuditStatus): Promise<ApiResponse<unknown>> {
+/** 审核销售对账单（0重置、1审核通过、3审核失败；反审核走独立接口） */
+export function auditSalesReconciliation(reconciliation_ids: string[], audit_status: 0 | 1 | 3): Promise<ApiResponse<unknown>> {
   return post<unknown>(`${RECON_BASE}/audit`, toMultipart({
     reconciliation_id: JSON.stringify(reconciliation_ids),
     audit_status: String(audit_status)
+  }))
+}
+
+/** 反审核销售对账单，reconciliation_id 传 JSON 数组字符串，支持单个或批量。 */
+export function unauditSalesReconciliation(reconciliation_ids: string[]): Promise<ApiResponse<unknown>> {
+  return post<unknown>(`${RECON_BASE}/unaudit`, toMultipart({
+    reconciliation_id: JSON.stringify(reconciliation_ids),
   }))
 }
 

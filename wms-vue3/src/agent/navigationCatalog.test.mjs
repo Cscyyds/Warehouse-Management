@@ -77,7 +77,7 @@ test('keeps navigation IDs unique', () => {
 
 test('provides explicit semantic metadata for every enabled WMS navigation page', () => {
   // 计数与 semanticCatalog 键集保持同步（下方深比较为权威校验；本数值仅防静默增删）
-  assert.equal(agentNavigationPages.length, sensitiveFieldConfigEnabled ? 65 : 64)
+  assert.equal(agentNavigationPages.length, sensitiveFieldConfigEnabled ? 66 : 65)
   assert.deepEqual(
     agentNavigationPages.map((page) => page.id).sort(),
     Object.keys(agentSemanticPages).sort(),
@@ -165,5 +165,14 @@ test('keeps every catalog agentPageId backed by a real page registration', () =>
   assert.ok(declared.length >= 15, 'agentPageId 声明数量骤减，请确认页面注册未被整体移除')
   for (const id of declared) {
     assert.ok(registered.has(id), `agentPageId 缺少页面注册：${id}`)
+  }
+})
+
+test('供应商预存款和预付款指向同一独立账户页面', () => {
+  for (const name of ['供应商预存款', '供应商预付款']) {
+    const result = resolveAgentNavigation(name, 'list')
+    assert.equal(result.ok, true)
+    assert.equal(result.page.id, 'purchase.supplier.prepayment')
+    assert.equal(result.location.name, 'SupplierPrepayment')
   }
 })
