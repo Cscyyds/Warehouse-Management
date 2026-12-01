@@ -85,6 +85,8 @@
           </template>
         </el-table-column>
         <el-table-column prop="actual_payment_amount" label="实付金额" show-overflow-tooltip width="120" align="right" sortable="custom" />
+        <el-table-column prop="actual_refund_prepayment" label="退回预存款金额" width="150" align="right" show-overflow-tooltip />
+        <el-table-column prop="actual_refund_gift_amount" label="退回赠送金额" width="140" align="right" show-overflow-tooltip />
         <el-table-column prop="status" label="状态" width="110" align="center">
           <template #default="{ row }">
             <el-tag :type="statusTagType(row.status)" size="small">{{ statusLabel(row.status) }}</el-tag>

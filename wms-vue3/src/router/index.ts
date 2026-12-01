@@ -126,6 +126,7 @@ const routes: RouteRecordRaw[] = [
       { path: '/purchase/supplier/credit', name: 'SupplierCredit', component: () => import('@/views/purchase/supplier/SupplierCredit.vue'), meta: { title: '供应商授信' } },
       { path: '/purchase/supplier/credit/add', name: 'SupplierCreditAdd', component: () => import('@/views/purchase/supplier/SupplierCreditAdd.vue'), meta: { title: '新增/调减供应商授信' } },
       { path: '/purchase/supplier/credit/detail', name: 'SupplierCreditDetail', component: () => import('@/views/purchase/supplier/SupplierCreditDetail.vue'), meta: { title: '供应商授信明细' } },
+      { path: '/purchase/supplier/prepayment', name: 'SupplierPrepayment', component: () => import('@/views/purchase/supplier/SupplierPrepayment.vue'), meta: { title: '供应商预存款与预付款' } },
       { path: '/purchase/supplier/gift', name: 'SupplierGift', component: () => import('@/views/purchase/supplier/SupplierGift.vue'), meta: { title: '供应商赠送金额' } },
       { path: '/purchase/supplier/gift/add', name: 'SupplierGiftAdd', component: () => import('@/views/purchase/supplier/SupplierGiftAdd.vue'), meta: { title: '新增/调减供应商赠送金额' } },
       { path: '/purchase/supplier/gift/detail', name: 'SupplierGiftDetail', component: () => import('@/views/purchase/supplier/SupplierGiftDetail.vue'), meta: { title: '供应商赠送金额明细' } },

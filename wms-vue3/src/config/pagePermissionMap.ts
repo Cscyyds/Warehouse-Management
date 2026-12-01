@@ -244,8 +244,10 @@ const PUR_RETURN_ITEMS_VIEW = ['perm_api_pur_list_return_items', 'perm_api_pur_s
 const PUR_RECEIPT_ITEMS_VIEW = ['perm_api_pur_list_receipt_items', 'perm_api_pur_search_receipt_items']
 
 const PUR_SUPPLIER_BALANCE_VIEW = ['perm_api_pur_supplier_balance_summary_query', 'perm_api_pur_supplier_balance_summary_search']
-// 供应商预付款 5 码（余额汇总/流水/使用明细）：无独立页面，随供应商余额表一起授予
-const PUR_SUPPLIER_BALANCE_WRITE = ['perm_api_pur_supplier_balance_logs_list', 'perm_api_pur_supplier_balance_logs_detail_query', 'perm_api_pur_supplier_balance_logs_detail_search', 'perm_api_pur_supplier_prepayment_summary_query', 'perm_api_pur_supplier_prepayment_summary_search', 'perm_api_pur_supplier_prepayment_logs_query', 'perm_api_pur_supplier_prepayment_logs_search', 'perm_api_pur_supplier_prepayment_usage_list']
+// 供应商预存款／预付款：独立页面查询权限。
+const PUR_SUPPLIER_BALANCE_WRITE = ['perm_api_pur_supplier_balance_logs_list', 'perm_api_pur_supplier_balance_logs_detail_query', 'perm_api_pur_supplier_balance_logs_detail_search']
+const PUR_SUPPLIER_PREPAYMENT_VIEW = ['perm_api_pur_supplier_prepayment_summary_query', 'perm_api_pur_supplier_prepayment_summary_search']
+const PUR_SUPPLIER_PREPAYMENT_DETAIL = ['perm_api_pur_supplier_prepayment_logs_query', 'perm_api_pur_supplier_prepayment_logs_search', 'perm_api_pur_supplier_prepayment_usage_list']
 
 // ── 销售管理 ────────────────────────────────────────────────────
 const SALES_ORDER_VIEW = ['perm_api_sales_list_order', 'perm_api_sales_search_order', 'perm_api_sales_detail_order']
@@ -467,6 +469,7 @@ export const PAGE_PERMS_BY_TITLE: Record<string, PagePermBinding> = {
   '采购退货汇总表': { view: PUR_RETURN_ITEMS_VIEW, all: [...PUR_RETURN_ITEMS_VIEW] },
   '采购对账单': { view: PUR_RECON_VIEW, deps: [...DEP_PUR_ORDER_SEARCH, ...DEP_PUR_RETURN_SEARCH, ...DEP_SUPPLIER_PICK], all: [...PUR_RECON_VIEW, ...PUR_RECON_WRITE, ...DEP_PUR_ORDER_SEARCH, ...DEP_PUR_RETURN_SEARCH, ...DEP_SUPPLIER_PICK] },
   '供应商余额表': { view: PUR_SUPPLIER_BALANCE_VIEW, all: [...PUR_SUPPLIER_BALANCE_VIEW, ...PUR_SUPPLIER_BALANCE_WRITE] },
+  '供应商预存款与预付款': { view: PUR_SUPPLIER_PREPAYMENT_VIEW, all: [...PUR_SUPPLIER_PREPAYMENT_VIEW, ...PUR_SUPPLIER_PREPAYMENT_DETAIL] },
   // ── 生产管理 ──
   '生产概览': { view: PRODUCTION_VIEW, all: [...PRODUCTION_VIEW, ...PRODUCTION_WRITE] },
   '未绑品号清单': { view: PRODUCTION_VIEW, all: [...PRODUCTION_VIEW, ...PRODUCTION_WRITE] },

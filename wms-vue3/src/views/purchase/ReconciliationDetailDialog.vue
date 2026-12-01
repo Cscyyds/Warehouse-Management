@@ -109,6 +109,7 @@
 
 <script setup lang="ts">
 import { showErrorDialog } from '@/utils/errorFeedback'
+import { resetUnauditedDocumentAfterUpdate } from '@/utils/documentAuditReset'
 import { ref, computed, watch } from 'vue'
 import { ElMessage } from 'element-plus'
 import {
@@ -138,7 +139,7 @@ const showOrderPicker = ref(false)
 const showReturnPicker = ref(false)
 const detail = ref<PurchaseReconciliationItem | null>(null)
 
-const isEditable = computed(() => detail.value?.audit_status === 0)
+const isEditable = computed(() => detail.value?.audit_status === 0 || detail.value?.audit_status === 2)
 
 watch(() => props.modelValue, async (visible) => {
   if (visible && props.reconciliationId) {
@@ -175,7 +176,7 @@ async function handleAddOrders(orders: Array<{ purchase_order_id: string }>) {
       detail.value.reconciliation_id,
       orders.map(o => o.purchase_order_id)
     )
-    detail.value = res.data
+    await acceptDetailUpdate(res.data)
     ElMessage.success('采购明细新增成功')
     emit('updated')
   } catch (err: any) {
@@ -190,7 +191,7 @@ async function handleAddReturns(returns: Array<{ purchase_return_id: string }>) 
       detail.value.reconciliation_id,
       returns.map(r => r.purchase_return_id)
     )
-    detail.value = res.data
+    await acceptDetailUpdate(res.data)
     ElMessage.success('退货明细新增成功')
     emit('updated')
   } catch (err: any) {
@@ -206,7 +207,7 @@ async function handleRemoveOrder(purchaseOrderId: string) {
       detail.value.reconciliation_id,
       [purchaseOrderId]
     )
-    detail.value = res.data
+    await acceptDetailUpdate(res.data)
     ElMessage.success('已移除')
     emit('updated')
   } catch (err: any) {
@@ -224,7 +225,7 @@ async function handleRemoveReturn(purchaseReturnId: string) {
       detail.value.reconciliation_id,
       [purchaseReturnId]
     )
-    detail.value = res.data
+    await acceptDetailUpdate(res.data)
     ElMessage.success('已移除')
     emit('updated')
   } catch (err: any) {
@@ -232,6 +233,11 @@ async function handleRemoveReturn(purchaseReturnId: string) {
   } finally {
     removing.value = false
   }
+}
+async function acceptDetailUpdate(data: PurchaseReconciliationItem) {
+  detail.value = data
+  await resetUnauditedDocumentAfterUpdate('purchaseReconciliation', data.reconciliation_id)
+  await loadDetail()
 }
 </script>
 

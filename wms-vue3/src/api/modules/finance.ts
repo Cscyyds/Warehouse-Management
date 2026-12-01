@@ -738,6 +738,11 @@ export function searchUnpaidSalesOrdersForCustomer(params: UnpaidSalesOrderSearc
  * has_sales_record=0（无原始订单）时后端返回 'OTHER'。
  */
 export interface PayableSalesReturnItem {
+  /** 退货单当前剩余额度；付款详情在有效单据编辑时排除本单占用。 */
+  remaining_refundable_balance?: string
+  remaining_refundable_prepayment?: string
+  remaining_refundable_gift?: string
+  remaining_refundable_total?: string
   sales_return_id: string
   return_no: string
   /** 客户快照（后端契约调整后返回，未调整前可能缺失） */
@@ -1880,6 +1885,11 @@ export type SettlementGroup = 'MONTHLY' | 'OTHER'
 
 /** 可退款采购退货单项（G1/G2 返回） */
 export interface RefundablePurchaseReturnItem {
+  remaining_refundable_balance?: string
+  remaining_refundable_prepayment?: string
+  remaining_refundable_gift?: string
+  /** 扣除历史有效退款后的总待退金额（余额、预付款与赠送合计）。 */
+  remaining_refundable_total?: string
   purchase_return_id: string
   return_no: string
   supplier_id: string

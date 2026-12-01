@@ -10,6 +10,9 @@ from playwright.sync_api import sync_playwright, expect
 
 parser = argparse.ArgumentParser()
 parser.add_argument('--base-url', default='http://localhost:3000')
+parser.add_argument('--backend-responses',type=Path,help='由新版后端隔离查询路由生成的真实响应目录')
+parser.add_argument('--selection-only', action='store_true')
+parser.add_argument('--scenes',help='逗号分隔的页面回归场景')
 args = parser.parse_args()
 root = Path(__file__).resolve().parents[1]
 artifacts = root / 'tmp' / 'purchase-return-deduction-review'
@@ -25,6 +28,8 @@ main_data = dict(purchase_return_id='return-test', supplier_id='supplier-test', 
 raw = dict(qty='100', received_qty='6', returned_qty='0', pending_receipt_qty='94', pending_return_qty='0', exception_qty='0', remaining='100', received_available='6')
 choice = {**base_row, **raw, 'purchase_price':'10', 'received_qty':'20', 'pending_receipt_qty':'80', 'received_available':'20'}
 scenes = ['edit','readonly','new','new-decimal','new-selection','new-selection-search','new-missing','new-above','new-idle','new-save']
+if args.selection_only: scenes=['new-selection','new-selection-search','new-selection-decimal']
+if args.scenes: scenes=args.scenes.split(',')
 
 with sync_playwright() as p:
     browser = p.chromium.launch(channel='msedge', headless=True)
@@ -63,7 +68,10 @@ with sync_playwright() as p:
             elif parsed.path.endswith('/tenant-purchase-returns/detail'):
                 data=main_data
             elif '/available-order-items' in parsed.path:
-                data={'items':[choice] if parsed.path.endswith('/search') else [dict(purchase_order_id='po-test',order_no='PO-TEST',children=[choice])],'total':1,'page':1,'page_size':20}
+                if args.backend_responses:
+                    data=json.loads((args.backend_responses/('search.json' if parsed.path.endswith('/search') else 'list.json')).read_text(encoding='utf-8'))['data']
+                else:
+                    data={'items':[choice] if parsed.path.endswith('/search') else [dict(purchase_order_id='po-test',order_no='PO-TEST',children=[choice])],'total':1,'page':1,'page_size':20}
             elif parsed.path.endswith('/available-receipt-items-for-deduction'):
                 data={'items':[dict(purchase_receipt_item_id='receipt-test',receipt_no='RK-TEST',product_code='P001',product_name='冲减验证产品',in_stock_qty='100',planned_in_stock_qty='100',warehouse_task_status=0)]}
             elif parsed.path.endswith('/items/deduction-records'):
@@ -80,11 +88,11 @@ with sync_playwright() as p:
             picker=page.get_by_role('dialog',name='选择退货明细',exact=True)
             expect(picker).to_be_visible()
             if scene.endswith('-search'):
-                picker.locator('.filter-form .el-input input').first.fill('冲减')
+                picker.locator('.filter-form .el-input input').first.fill('后端' if args.backend_responses else '冲减')
                 picker.get_by_role('button',name='查询',exact=True).click()
             expect(picker.locator('.el-table__body .el-table__row')).to_have_count(1)
             picker.locator('.el-table__body .el-checkbox').click()
-            picker.locator('.el-input-number input').nth(1).fill('30')
+            picker.locator('.el-input-number input').nth(1).fill('16.0001' if scene.endswith('-decimal') else '30')
             picker.locator('.el-input-number input').nth(1).press('Tab')
             picker.get_by_role('button',name='确定',exact=True).click()
         statuses=page.locator('.wms-detail-items .purchase-return-deduction-status')
@@ -94,11 +102,8 @@ with sync_playwright() as p:
                 expect(statuses.nth(i).locator('.el-tag')).to_have_text(label)
             expect(statuses.get_by_role('button',name='选择冲减',exact=True)).to_have_count(0)
             expect(statuses.get_by_role('button',name='调整',exact=True)).to_have_count(0)
-            statuses.nth(0).get_by_role('button',name='查看冲减记录',exact=True).click()
-            record_dialog = page.get_by_role('dialog',name='冲减记录',exact=True)
-            expect(record_dialog).to_be_visible()
-            assert any(path.endswith('/items/deduction-records') and query.get('purchase_return_item_id')==['ri-deducted'] for _,path,query in requests)
-            record_dialog.get_by_role('button',name='Close this dialog').click()
+            expect(statuses.get_by_role('button')).to_have_count(0)
+            assert not any(path.endswith('/items/deduction-records') for _,path,_ in requests)
         else:
             expect(statuses).to_have_count(1)
             tag=statuses.locator('.el-tag')
@@ -111,12 +116,12 @@ with sync_playwright() as p:
                 dialog=page.get_by_role('dialog',name='选择冲减入库明细',exact=True)
                 expect(dialog).to_be_visible()
                 if scene.startswith('new-selection'):
-                    expect(dialog).to_contain_text('总可退余量：100')
-                    expect(dialog).to_contain_text('已入库可用量：20')
+                    expect(dialog).to_contain_text('总可退余量：'+('96' if args.backend_responses else '100'))
+                    expect(dialog).to_contain_text('已入库可用量：'+('16' if args.backend_responses else '20'))
                     expect(dialog).to_contain_text('空闲量：0')
-                    expect(dialog).to_contain_text('最少冲减量：10')
+                    required = '0.0001' if scene.endswith('-decimal') else '14' if args.backend_responses else '10'
+                    expect(dialog).to_contain_text('最少冲减量：'+required)
                     assert any('/available-order-items' in path and (not scene.endswith('-search') or path.endswith('/search')) for _,path,_ in requests)
-                    required = '10'
                 else:
                     expect(dialog).to_contain_text('最少冲减量：'+required)
                     if scene == 'new-idle': expect(dialog).to_contain_text('空闲量：5')
@@ -126,6 +131,9 @@ with sync_playwright() as p:
                 expect(tag).to_have_text('已补足')
                 expect(statuses.get_by_role('button',name='调整',exact=True)).to_be_visible()
                 qty=page.locator('.wms-detail-items .detail-col-return_qty input')
+                if args.backend_responses:
+                    expect(qty).to_have_value('16.0001' if scene.endswith('-decimal') else '30')
+                    expect(page.locator('.wms-detail-items .detail-col-remaining input')).to_have_count(0)
                 if scene == 'new-above':
                     qty.fill('100'); qty.press('Tab')
                     expect(tag).to_have_text('待补冲减')

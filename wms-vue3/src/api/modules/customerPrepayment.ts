@@ -11,8 +11,8 @@ export interface PrepaymentSummaryItem {
   customer_id: string
   customer_name: string
   prepayment_amount: number
-  cumulative_used_prepayment_amount: number
-  cumulative_added_prepayment_amount: number
+  cumulative_used_prepayment_amount?: number
+  cumulative_added_prepayment_amount?: number
 }
 
 /** 预付款余额汇总列表响应（query/search 返回） */
@@ -21,7 +21,7 @@ export interface PrepaymentSummaryListResponse {
   global_remaining_prepayment_amount: number
   global_cumulative_used_prepayment_amount: number
   global_cumulative_added_prepayment_amount: number
-  customers: PrepaymentSummaryItem[]
+  items: PrepaymentSummaryItem[]
 }
 
 /** 指定客户预付款明细条目（query/search 返回） */

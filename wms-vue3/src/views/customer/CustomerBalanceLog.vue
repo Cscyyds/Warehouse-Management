@@ -149,18 +149,18 @@ async function loadData() {
     let res
 
     if (hasSearch) {
-      const searchField: string[] = []
-      const searchValue: string[] = []
-      if (searchForm.biz_type) { searchField.push('biz_type'); searchValue.push(searchForm.biz_type) }
-      if (searchForm.record_type) { searchField.push('record_type'); searchValue.push(searchForm.record_type) }
-      if (searchForm.bill_no) { searchField.push('bill_no'); searchValue.push(searchForm.bill_no) }
-      if (searchForm.remark) { searchField.push('remark'); searchValue.push(searchForm.remark) }
-      if (dateRange.value?.[0]) { searchField.push('start_time'); searchValue.push(dateRange.value[0]) }
-      if (dateRange.value?.[1]) { searchField.push('end_time'); searchValue.push(dateRange.value[1]) }
+      const searchValue: Record<string, string> = {}
+      if (searchForm.biz_type) searchValue.biz_type = searchForm.biz_type
+      if (searchForm.record_type) searchValue.record_type = searchForm.record_type
+      if (searchForm.bill_no) searchValue.bill_no = searchForm.bill_no
+      if (searchForm.remark) searchValue.remark = searchForm.remark
+      // 后端按含边界的 datetime 比较，日期范围需覆盖结束日期全天（微秒精度）。
+      if (dateRange.value?.[0]) searchValue.start_time = `${dateRange.value[0]}T00:00:00`
+      if (dateRange.value?.[1]) searchValue.end_time = `${dateRange.value[1]}T23:59:59.999999`
 
       res = await searchBalanceLogs({
         customer_id: customerId,
-        search_field: JSON.stringify(searchField),
+        search_field: JSON.stringify(Object.keys(searchValue)),
         search_value: JSON.stringify(searchValue),
         page: pagination.value.page,
       })

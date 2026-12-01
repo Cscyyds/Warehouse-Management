@@ -60,7 +60,10 @@
         <template #default="{ row }">{{ row.unit_name || '-' }}</template>
       </el-table-column>
       <el-table-column prop="purchase_price" label="采购单价" show-overflow-tooltip width="100" align="right" />
-      <el-table-column prop="remaining" label="可退数量" show-overflow-tooltip width="90" align="right" />
+      <el-table-column prop="remaining" label="可退总量" show-overflow-tooltip width="90" align="right" />
+      <el-table-column prop="received_available" label="已入库可用量" width="120" align="right">
+        <template #default="{ row }">{{ row.received_available ?? '—' }}</template>
+      </el-table-column>
       <el-table-column label="退货单价" width="130" align="center">
         <template #default="{ row }">
           <el-input-number
@@ -78,8 +81,8 @@
         <template #default="{ row }">
           <el-input-number
             v-model="returnQtyMap[row.purchase_order_item_id]"
-            :min="1"
-            :precision="0"
+            :min="0.0001"
+            :precision="4"
             size="small"
             controls-position="right"
             style="width:100%"

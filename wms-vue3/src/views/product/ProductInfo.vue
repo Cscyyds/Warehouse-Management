@@ -73,7 +73,7 @@
       <el-table ref="productTableRef" border :data="initialLoading ? skeletonRows : tableData" :class="{ 'table-skeleton': initialLoading }" stripe size="small" style="width:100%" row-class-name="table-row" v-loading="loading && !initialLoading" @sort-change="handleSortChange" @selection-change="onProductSelectionChange">
         <el-table-column type="selection" width="40" fixed="left" />
         <el-table-column type="index" :index="(idx: number) => (pagination.page - 1) * pagination.pageSize + idx + 1" label="" width="55" align="center" fixed="left" />
-        <el-table-column prop="product_code" label="产品编码" min-width="180" show-overflow-tooltip fixed="left" sortable="custom" />
+        <el-table-column prop="product_code" label="产品编码" width="140" show-overflow-tooltip fixed="left" sortable="custom" />
         <el-table-column prop="product_name" label="产品名称" :width="220" show-overflow-tooltip fixed="left" sortable="custom">
           <template #default="{ row }">
             <span v-perm="'GET /api/v1/tenant-products/detail'" class="cell-link" :class="{ 'is-empty': !row.product_name }" @click="handleEdit(row)">{{ row.product_name || '-' }}</span>

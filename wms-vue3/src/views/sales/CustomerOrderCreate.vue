@@ -157,6 +157,7 @@
 
 <script setup lang="ts">
 import { focusDetailCell, focusFirstDetailEditor } from '@/utils/detailTableInteraction'
+import { updateDocumentAndResetAudit } from '@/utils/documentAuditReset'
 import { reactive, ref, computed, onMounted, onActivated, nextTick } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
@@ -363,11 +364,13 @@ const save = async () => {
   saving.value = true
   try {
     if (isEdit) {
-      await updateCustomerOrder(editor.id, editor.remark, { images: editor.images, attachments: editor.attachments })
-      const existing = editor.items.filter(i => i.customer_order_item_id)
-      const added = editor.items.filter(i => !i.customer_order_item_id)
-      if (existing.length) await updateCustomerOrderItems(editor.id, existing.map(i => ({ customer_order_item_id: i.customer_order_item_id, qty: i.qty, project_name: i.project_name, remark: i.line_remark })))
-      if (added.length) await createCustomerOrderItems(editor.id, added.map(i => ({ product_id: i.product_id, qty: i.qty, project_name: i.project_name, remark: i.line_remark })))
+      await updateDocumentAndResetAudit('customerOrder', editor.id, async () => {
+        await updateCustomerOrder(editor.id, editor.remark, { images: editor.images, attachments: editor.attachments })
+        const existing = editor.items.filter(i => i.customer_order_item_id)
+        const added = editor.items.filter(i => !i.customer_order_item_id)
+        if (existing.length) await updateCustomerOrderItems(editor.id, existing.map(i => ({ customer_order_item_id: i.customer_order_item_id, qty: i.qty, project_name: i.project_name, remark: i.line_remark })))
+        if (added.length) await createCustomerOrderItems(editor.id, added.map(i => ({ product_id: i.product_id, qty: i.qty, project_name: i.project_name, remark: i.line_remark })))
+      })
     } else {
       const items = editor.items.map(i => ({
         product_id: i.product_id,

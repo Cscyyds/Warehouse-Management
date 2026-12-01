@@ -1,3 +1,5 @@
+import { otherPaymentEditData, otherPaymentRefundPreview, otherReceiptRefundPreview } from '@/utils/otherPaymentRefund'
+import { updateDocumentAndResetAudit } from '@/utils/documentAuditReset'
 import { hasSufficientPurchaseReturnDeduction, getPurchaseReturnDeductionStatus } from '@/utils/purchaseReturnDeduction'
 import { isPurchasePrepayment, requiredPurchasePrepayment } from '@/utils/purchasePrepayment'
 import { confirmAction } from '@/utils/actionDialog'
@@ -2710,7 +2712,7 @@ const formConfigMap: Record<string, SceneConfig> = {
       ),
       } as any, files)
     },
-    submitUpdate: async (_id, data, files) => {
+    submitUpdate: async (_id, data, files) => updateDocumentAndResetAudit('salesOrder', _id, async () => {
       const { items, ...headerData } = data as any
       // 行级赠送校验前置：主单已更新、明细被驳回会留下半截状态
       validateSalesOrderLineGift(Array.isArray(items) ? items : [])
@@ -2764,7 +2766,7 @@ const formConfigMap: Record<string, SceneConfig> = {
           }))
         )
       }
-    },
+    }),
     tabs: [
       {
         label: '基本信息',
@@ -2773,8 +2775,8 @@ const formConfigMap: Record<string, SceneConfig> = {
           { key: 'bill_type', label: '单据类型', type: 'select', required: true, placeholder: '请选择单据类型', options: [
             { label: '销售', value: 'SALES' }, { label: '售后', value: 'AFTER_SALE' }
           ], span: 8 },
-          { key: 'settlement_method', label: '结算方式', type: 'select', required: true, placeholder: '请选择结算方式', disabledInEdit: true, options: [
-            { label: '现结', value: 'CASH' }, { label: '月结', value: 'MONTHLY' }, { label: '挂账', value: 'CREDIT' }, { label: '预付款', value: 'PREPAYMENT' }
+          { key: 'settlement_method', label: '结算方式', type: 'select', required: true, placeholder: '请选择结算方式', disabledInEdit: true, valueLabels: { CREDIT: '挂账' }, options: [
+            { label: '现结', value: 'CASH' }, { label: '月结', value: 'MONTHLY' }, { label: '预付款', value: 'PREPAYMENT' }
           ], span: 8 },
           { key: 'customer_id', label: '客户', type: 'input-suffix', required: true, placeholder: '请选择客户', dialogType: 'customer', labelKey: 'customer_name', span: 8 },
           { key: 'outbound_date', label: '出库日期', type: 'date', placeholder: '请选择出库日期', span: 8 },
@@ -3457,7 +3459,7 @@ const formConfigMap: Record<string, SceneConfig> = {
         remark: data.remark || undefined,
       }, files as { images?: File[]; attachments?: File[] } | undefined)
     },
-    submitUpdate: async (id, data, files) => {
+    submitUpdate: async (id, data, files) => updateDocumentAndResetAudit('purchaseOrder', id, async () => {
       // 0. 明细先行校验：编辑是「主单 + 明细」多个接口先后提交，若明细接口在后报错，
       //    会造成主单已更新、明细未写入的半提交状态，故任何请求前统一拦截
       validatePurchaseOrderItems(data.items || [])
@@ -3514,7 +3516,7 @@ const formConfigMap: Record<string, SceneConfig> = {
           return row
         }))
       }
-    },
+    }),
     tabs: [
       {
         label: '订单信息',
@@ -3527,7 +3529,7 @@ const formConfigMap: Record<string, SceneConfig> = {
             { label: '有需方承担运费', value: '有需方承担运费' }, { label: '由发货方承担运费', value: '由发货方承担运费' }
           ], span: 8 },
           { key: 'payment_method', label: '付款方式', type: 'select', required: true, placeholder: '请选择付款方式', disabledInEdit: true, options: [
-            { label: '月结', value: '月结' }, { label: '现结', value: '现结' }, { label: '挂账', value: '挂账' }, { label: '预付款使用', value: '预付款使用' }
+            { label: '月结', value: '月结' }, { label: '现结', value: '现结' }, { label: '预付款使用', value: '预付款使用' }
           ], span: 8 },
           { key: 'prepayment_ratio', label: '预付款比例(%)', type: 'number', defaultValue: 100, min: 1, max: 100, span: 8,
             visible: (fd) => isPurchasePrepayment(fd.payment_method_value ?? fd.payment_method),
@@ -3906,7 +3908,7 @@ const formConfigMap: Record<string, SceneConfig> = {
             { key: 'return_qty', label: '退货数量', required: true, width: 110 },
             { key: 'deducted_receipt_qty', label: '冲减数量', width: 110, type: 'computed' },
             { key: 'warehouse_out_qty', label: '需出库数量', width: 110, type: 'computed' },
-            { key: 'remaining', label: '可退余量', width: 100 },
+            { key: 'remaining', label: '可退余量', width: 100, type: 'computed' },
             { key: 'remark', label: '备注', width: 160 }
           ], span: 24 }
         ]
@@ -4447,6 +4449,8 @@ const formConfigMap: Record<string, SceneConfig> = {
       }
     },
     submitCreate: async (data, files) => {
+      const preview = otherReceiptRefundPreview(data)
+      if (preview.error) throw new Error(preview.error)
       return createOtherReceipt({
         subject_id: data.subject_id || '',
         receipt_date: formatDate(data.receipt_date) || '',
@@ -4457,15 +4461,11 @@ const formConfigMap: Record<string, SceneConfig> = {
         customer_id: data.customer_id || undefined,
         supplier_id: data.supplier_id || undefined,
         purchase_return_id: data.purchase_return_id || undefined,
-        actual_refund_prepayment: data.actual_refund_prepayment ? String(data.actual_refund_prepayment) : undefined,
-        actual_refund_gift_amount: data.actual_refund_gift_amount ? String(data.actual_refund_gift_amount) : undefined,
         remark: data.remark || undefined
       }, files)
     },
     submitUpdate: async (id, data, files) => {
-      // 后端 update 不接收 receipt_type/customer_id/supplier_id/purchase_return_id，且永远按【库里存储的原收款类型】校验退回金额；
-      // 故此处必须用编辑加载时的 original_receipt_type（而非 UI 上可能被临时改动的 receipt_type）来判断，避免误带退回金额触发后端报错。
-      const isPurchaseRefund = (data.original_receipt_type || data.receipt_type) === 'PURCHASE_REFUND'
+      // 退款分项由后端按实际收款字段承载的总额计算。
       return updateOtherReceipt({
         other_receipt_id: id,
         subject_id: data.subject_id || undefined,
@@ -4473,8 +4473,6 @@ const formConfigMap: Record<string, SceneConfig> = {
         collection_method: data.collection_method === '现金' ? 'CASH' : data.collection_method === '银行转账' ? 'TRANSFER' : data.collection_method,
         actual_receipt_amount: data.actual_receipt_amount ? String(data.actual_receipt_amount) : undefined,
         bank_account_id: data.bank_account_id || undefined,
-        actual_refund_prepayment: isPurchaseRefund && data.actual_refund_prepayment ? String(data.actual_refund_prepayment) : undefined,
-        actual_refund_gift_amount: isPurchaseRefund && data.actual_refund_gift_amount ? String(data.actual_refund_gift_amount) : undefined,
         remark: data.remark || undefined
       }, files)
     },
@@ -4504,13 +4502,15 @@ const formConfigMap: Record<string, SceneConfig> = {
               return (res.data.items || []).map((b: any) => ({ label: b.account_name, value: b.bank_account_id }))
             } catch { return [] }
           } },
-          { key: 'actual_receipt_amount', label: '实际收款金额', type: 'input', required: true, placeholder: '请输入实际收款金额', span: 8 },
+          { key: 'actual_receipt_amount', label: '实际收款金额', type: 'input', required: true, placeholder: '请输入实际收款金额', span: 8, hint: (data) => data.receipt_type === 'PURCHASE_REFUND' && !data.original_receipt_type ? (otherReceiptRefundPreview(data).error || '填写本次退款总额，分项自动计算，最终以保存结果为准') : '' },
           { key: 'customer_id', requiredMark: true, label: '客户', type: 'input-suffix', disabledInEdit: true, placeholder: '请选择客户', span: 8, dialogType: 'customer', labelKey: 'customer_name', visible: (formData: Record<string, any>) => formData.receipt_type === 'CUSTOMER_RECEIPT' },
           { key: 'supplier_id', requiredMark: true, label: '供应商', type: 'input-suffix', disabledInEdit: true, placeholder: '请选择供应商', span: 8, dialogType: 'supplier', labelKey: 'supplier_name', visible: (formData: Record<string, any>) => formData.receipt_type === 'SUPPLIER_RECEIPT' },
           { key: 'purchase_return_id', requiredMark: true, label: '采购退货单', type: 'input-suffix', disabledInEdit: true, placeholder: '请选择退货单', span: 8, dialogType: 'purchaseReturn', labelKey: 'return_no', visible: (formData: Record<string, any>) => formData.receipt_type === 'PURCHASE_REFUND' },
+          { key: '_refund_balance_amount', label: '本次退回余额', type: 'input', disabled: true, hiddenInEdit: true, placeholder: '系统自动计算', span: 8, visible: (data) => data.receipt_type === 'PURCHASE_REFUND' },
           // 后端自动计算并回填（取自关联采购退货单），前端禁止手填
           { key: 'actual_refund_prepayment', label: '退回预付款金额', type: 'input', disabled: true, placeholder: '系统自动计算', span: 8, visible: (formData: Record<string, any>) => formData.receipt_type === 'PURCHASE_REFUND' },
           { key: 'actual_refund_gift_amount', label: '退回赠送金额', type: 'input', disabled: true, placeholder: '系统自动计算', span: 8, visible: (formData: Record<string, any>) => formData.receipt_type === 'PURCHASE_REFUND' },
+          { key: 'remaining_refundable_total', label: '总待退金额', type: 'input', disabled: true, hiddenInEdit: true, placeholder: '选择退货单后显示', span: 8, visible: (formData: Record<string, any>) => formData.receipt_type === 'PURCHASE_REFUND' },
           { key: 'remark', label: '备注', type: 'input', placeholder: '请输入备注', span: 16 },
           { key: 'section-media', label: '媒体附件', type: 'section', span: 24 },
           { key: 'images', label: '单据图片', type: 'image-upload', maxImages: 5, span: 24, onDeleteRemote: async (file, editId) => { await deleteOtherReceiptFiles(editId, 'image', [file.url]) } },
@@ -4908,7 +4908,7 @@ const formConfigMap: Record<string, SceneConfig> = {
             columns: [
               { key: 'customer_name', label: '客户', width: 190, type: 'display' },
               { key: 'prepayment_amount', label: '预收金额', width: 130, type: 'input', required: true, placeholder: '>0' },
-              { key: 'gift_amount', label: '赠送金额', width: 120, type: 'input', placeholder: '0.00' },
+              { key: 'gift_amount', label: '增送预付金额', width: 120, type: 'input', placeholder: '0.00' },
               { key: 'actual_amount', label: '实收金额', width: 120, type: 'computed', compute: (row: Record<string, any>) => (Number(row.prepayment_amount || 0) + Number(row.gift_amount || 0)).toFixed(2) },
               { key: 'remark', label: '备注', width: 170, type: 'input' }
             ]
@@ -4975,7 +4975,7 @@ const formConfigMap: Record<string, SceneConfig> = {
       const data = res.data as any
       const uploadFiles = normalizeUploadDetailFiles(data)
       return {
-        ...data,
+        ...otherPaymentEditData(data),
         payment_method: data.payment_method,
         bank_account_id_label: data.bank_account_name,
         customer_id_label: data.customer_name,
@@ -4985,6 +4985,8 @@ const formConfigMap: Record<string, SceneConfig> = {
       }
     },
     submitCreate: async (data, files) => {
+      const preview = otherPaymentRefundPreview(data)
+      if (preview.error) throw new Error(preview.error)
       return createOtherPayment({
         subject_id: data.subject_id || '',
         payment_date: formatDate(data.payment_date) || '',
@@ -4995,8 +4997,6 @@ const formConfigMap: Record<string, SceneConfig> = {
         customer_id: data.customer_id || undefined,
         supplier_id: data.supplier_id || undefined,
         sales_return_id: data.sales_return_id || undefined,
-        actual_refund_prepayment: data.actual_refund_prepayment ? String(data.actual_refund_prepayment) : undefined,
-        actual_refund_gift_amount: data.actual_refund_gift_amount ? String(data.actual_refund_gift_amount) : undefined,
         remark: data.remark || undefined,
       }, files)
     },
@@ -5012,8 +5012,6 @@ const formConfigMap: Record<string, SceneConfig> = {
         customer_id: data.customer_id || undefined,
         supplier_id: data.supplier_id || undefined,
         sales_return_id: data.sales_return_id || undefined,
-        actual_refund_prepayment: data.actual_refund_prepayment ? String(data.actual_refund_prepayment) : undefined,
-        actual_refund_gift_amount: data.actual_refund_gift_amount ? String(data.actual_refund_gift_amount) : undefined,
         remark: data.remark || undefined,
       }, files)
     },
@@ -5047,16 +5045,19 @@ const formConfigMap: Record<string, SceneConfig> = {
               } catch { return [] }
             }
           },
-          { key: 'actual_payment_amount', label: '实际付款金额', type: 'input', required: true, placeholder: '请输入实际付款金额', span: 8 },
+          { key: 'actual_payment_amount', label: '实际付款金额', type: 'input', required: true, placeholder: '请输入实际付款金额', span: 8, hint: (data) => data.payment_type === 'SALES_REFUND' && !data._refund_saved ? (otherPaymentRefundPreview(data).error || '填写本次退款总额，分项自动计算，最终以保存结果为准') : '' },
           { key: 'customer_id', requiredMark: true, label: '客户', type: 'input-suffix', placeholder: '请选择客户', span: 8, dialogType: 'customer', labelKey: 'customer_name',
             visible: (formData: Record<string, any>) => formData.payment_type === 'CUSTOMER_PAYMENT' },
           { key: 'supplier_id', requiredMark: true, label: '供应商', type: 'input-suffix', placeholder: '请选择供应商', span: 8, dialogType: 'supplier', labelKey: 'supplier_name',
             visible: (formData: Record<string, any>) => formData.payment_type === 'SUPPLIER_PAYMENT' },
           { key: 'sales_return_id', requiredMark: true, label: '销售退货单', type: 'input-suffix', placeholder: '请选择退货单', span: 8, dialogType: 'salesReturn', labelKey: 'return_no',
             visible: (formData: Record<string, any>) => formData.payment_type === 'SALES_REFUND' },
-          { key: 'actual_refund_prepayment', label: '退回预存款金额', type: 'input', placeholder: '请输入退回预存款金额', span: 8,
+          { key: '_refund_balance_amount', label: '本次退回余额', type: 'input', disabled: true, hiddenInEdit: true, placeholder: '系统自动计算', span: 8, visible: (data) => data.payment_type === 'SALES_REFUND' },
+          { key: 'actual_refund_prepayment', label: '退回预存款金额', type: 'input', disabled: true, placeholder: '系统自动计算', span: 8,
             visible: (formData: Record<string, any>) => formData.payment_type === 'SALES_REFUND' },
-          { key: 'actual_refund_gift_amount', label: '退回赠送金额', type: 'input', placeholder: '请输入退回赠送金额', span: 8,
+          { key: 'actual_refund_gift_amount', label: '退回赠送金额', type: 'input', disabled: true, placeholder: '系统自动计算', span: 8,
+            visible: (formData: Record<string, any>) => formData.payment_type === 'SALES_REFUND' },
+          { key: 'remaining_refundable_total', label: '总待退金额', type: 'input', disabled: true, hiddenInEdit: true, placeholder: '选择退货单后显示', span: 8,
             visible: (formData: Record<string, any>) => formData.payment_type === 'SALES_REFUND' },
           { key: 'remark', label: '备注', type: 'input', placeholder: '请输入备注', span: 16 },
           { key: 'section-media', label: '媒体附件', type: 'section', span: 24 },

@@ -53,6 +53,9 @@
           <el-table-column v-if="isRefundable" prop="remaining_refundable_balance" label="剩余可退余额" width="120" align="right" show-overflow-tooltip>
             <template #default="{ row }">{{ row.remaining_refundable_balance ?? '-' }}</template>
           </el-table-column>
+          <el-table-column v-if="isRefundable" prop="remaining_refundable_total" label="总待退金额" width="120" align="right" show-overflow-tooltip>
+            <template #default="{ row }">{{ row.remaining_refundable_total ?? '-' }}</template>
+          </el-table-column>
           <!-- 退货日期：通用口径取 return_date，refundable 口径取 formal_return_date -->
           <el-table-column v-if="isRefundable" label="退货日期" width="110" show-overflow-tooltip>
             <template #default="{ row }">{{ row.formal_return_date || '-' }}</template>

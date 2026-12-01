@@ -50,7 +50,7 @@
     <template #actions>
       <el-button v-perm="'POST /api/v1/tenant-sales-returns/create'" type="primary" @click="handleAdd"><el-icon><Plus /></el-icon>新增</el-button>
       <el-button v-perm="'POST /api/v1/tenant-sales-returns/audit'" :disabled="selectedRows.length === 0" @click="handleBatchAudit(1)"><el-icon><Check /></el-icon>审核</el-button>
-      <el-button v-perm="'POST /api/v1/tenant-sales-returns/audit'" :disabled="selectedRows.length === 0" @click="handleBatchAudit(2)"><el-icon><Back /></el-icon>反审核</el-button>
+      <el-button v-perm="'POST /api/v1/tenant-sales-returns/unaudit'" :disabled="selectedRows.length === 0" @click="handleBatchAudit(2)"><el-icon><Back /></el-icon>反审核</el-button>
       <el-button v-perm="'POST /api/v1/tenant-sales-returns/warehouse/status/update'" :disabled="selectedRows.length === 0" @click="handleBatchSendWarehouse"><el-icon><Van /></el-icon>发送仓库</el-button>
       <el-button v-perm="'POST /api/v1/tenant-sales-returns/warehouse/cancel-send'" :disabled="selectedRows.length === 0" @click="handleBatchCancelSend"><el-icon><Back /></el-icon>撤销发送</el-button>
     </template>
@@ -104,7 +104,7 @@
           <template #default="{ row }">
             <el-button v-perm="'POST /api/v1/tenant-sales-returns/update'" link type="primary" size="small" @click="handleEdit(row)">编辑</el-button>
             <el-button v-if="row.audit_status === 0" v-perm="'POST /api/v1/tenant-sales-returns/audit'" link type="success" size="small" @click="handleAudit(row, 1)">审核</el-button>
-            <el-button v-if="row.audit_status === 1" v-perm="'POST /api/v1/tenant-sales-returns/audit'" link type="warning" size="small" @click="handleAudit(row, 2)">反审核</el-button>
+            <el-button v-if="row.audit_status === 1" v-perm="'POST /api/v1/tenant-sales-returns/unaudit'" link type="warning" size="small" @click="handleAudit(row, 2)">反审核</el-button>
             <el-button v-if="row.audit_status === 1 && row.warehouse_status === 0" v-perm="'POST /api/v1/tenant-sales-returns/warehouse/status/update'" link type="primary" size="small" @click="handleSendWarehouse(row)">发送仓库</el-button>
             <el-button v-if="row.can_cancel_send === 1" v-perm="'POST /api/v1/tenant-sales-returns/warehouse/cancel-send'" link type="warning" size="small" @click="handleCancelSend(row)">撤销发送</el-button>
             <!-- 删除按钮始终显示，不可删除的行由 handleDelete 点击时提示具体原因 -->
@@ -137,7 +137,7 @@ import { Plus, Check, Back, Van } from '@element-plus/icons-vue'
 import { z } from 'zod'
 import {
   getSalesReturnListV2, searchSalesReturnsV2,
-  deleteSalesReturnV2, auditSalesReturnV2, sendSalesReturnToWarehouseV2, cancelSendSalesReturnV2,
+  deleteSalesReturnV2, auditSalesReturnV2, unauditSalesReturnV2, sendSalesReturnToWarehouseV2, cancelSendSalesReturnV2,
   getSalesReturnDetailV2,
   type SalesReturnListItem
 } from '@/api'
@@ -351,11 +351,15 @@ async function handleDelete(row: SalesReturnListItem) {
   } catch {}
 }
 
-async function handleAudit(row: SalesReturnListItem, targetStatus: number) {
+async function handleAudit(row: SalesReturnListItem, targetStatus: 1 | 2) {
   const label = targetStatus === 1 ? '审核通过' : '反审核'
   try {
     await confirmAction(`确认将退货单「${row.return_no}」设为${label}？`, '审核确认', { type: 'warning' })
-    await auditSalesReturnV2(row.sales_return_id, targetStatus)
+    if (targetStatus === 2) {
+      await unauditSalesReturnV2(row.sales_return_id)
+    } else {
+      await auditSalesReturnV2(row.sales_return_id, targetStatus)
+    }
     ElMessage.success(`${label}成功`)
     loadData()
   } catch {}
@@ -399,12 +403,16 @@ async function handleBatchCancelSend() {
   } catch {}
 }
 
-async function handleBatchAudit(targetStatus: number) {
+async function handleBatchAudit(targetStatus: 1 | 2) {
   const label = targetStatus === 1 ? '审核通过' : '反审核'
   try {
     await confirmAction(`确认将选中的 ${selectedRows.value.length} 条退货单设为${label}？`, '批量审核确认', { type: 'warning' })
     const ids = selectedRows.value.map(r => r.sales_return_id)
-    await auditSalesReturnV2(ids, targetStatus)
+    if (targetStatus === 2) {
+      await unauditSalesReturnV2(ids)
+    } else {
+      await auditSalesReturnV2(ids, targetStatus)
+    }
     ElMessage.success(`批量${label}成功`)
     loadData()
   } catch {}

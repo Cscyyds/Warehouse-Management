@@ -15,7 +15,6 @@
     <template #search>
       <el-form :model="searchForm" inline size="default">
         <el-form-item label="客户名称"><el-input @keydown.enter="onSearchEnter($event, handleSearch)" v-model="searchForm.customerName" placeholder="请输入" clearable style="width:140px" /></el-form-item>
-        <el-form-item label="客户ID"><el-input @keydown.enter="onSearchEnter($event, handleSearch)" v-model="searchForm.customerId" placeholder="请输入" clearable style="width:130px" /></el-form-item>
         <el-form-item>
           <el-button type="primary" @click="handleSearch">查询</el-button>
           <el-button @click="handleReset">重置</el-button>
@@ -26,17 +25,7 @@
       <el-table border :data="initialLoading ? skeletonRows : tableData" :class="{ 'table-skeleton': initialLoading }" stripe size="small" style="width:100%" row-class-name="table-row" highlight-current-row show-summary :summary-method="getSummaries" @sort-change="handleSortChange" @row-click="handleRowClick">
         <el-table-column type="index" :index="(idx: number) => (pagination.page - 1) * pagination.pageSize + idx + 1" label="" width="55" align="center" />
         <el-table-column prop="customer_name" label="客户名称" min-width="120" show-overflow-tooltip sortable="custom" />
-        <!-- credit_amount/prepayment_amount/gift_amount 为虚拟计算字段，后端白名单不支持排序，仅展示 -->
-        <el-table-column prop="credit_amount" label="授信余额" width="130" align="right">
-          <template #default="{ row }">{{ row.credit_amount?.toLocaleString() ?? '-' }}</template>
-        </el-table-column>
-        <el-table-column prop="prepayment_amount" label="预付款余额" width="130" align="right">
-          <template #default="{ row }">{{ row.prepayment_amount?.toLocaleString() ?? '-' }}</template>
-        </el-table-column>
-        <el-table-column prop="gift_amount" label="赠送余额" width="130" align="right">
-          <template #default="{ row }">{{ row.gift_amount?.toLocaleString() ?? '-' }}</template>
-        </el-table-column>
-        <el-table-column prop="balance" label="总余额" width="130" align="right" sortable="custom">
+        <el-table-column prop="balance" label="总余额" width="130" align="center" header-align="center" sortable="custom">
           <template #default="{ row }">
             <span :class="{ 'amount-warning': row.balance < 0 }">{{ row.balance?.toLocaleString() ?? '-' }}</span>
           </template>
@@ -57,8 +46,8 @@ import { createAmountSummary } from '@/composables/useTableSummary'
 import { useTableSort } from '@/composables/useTableSort'
 
 const tableData = ref<BalanceSummaryItem[]>([])
-const getSummaries = createAmountSummary(['credit_amount', 'prepayment_amount', 'gift_amount', 'balance'])
-const searchForm = reactive({ customerName: '', customerId: '' })
+const getSummaries = createAmountSummary(['balance'])
+const searchForm = reactive({ customerName: '' })
 const pagination = reactive({ page: 1, pageSize: 20, total: 0 })
 const router = useRouter()
 const { sortBy, sortOrder, handleSortChange } = useTableSort(loadData)
@@ -70,16 +59,12 @@ async function loadData() {
   loading.value = true
   try {
     let res
-    if (searchForm.customerName || searchForm.customerId) {
+    if (searchForm.customerName) {
       const searchField: string[] = []
       const searchValue: Record<string, unknown> = {}
       if (searchForm.customerName) {
         searchField.push('customer_name')
         searchValue.customer_name = searchForm.customerName
-      }
-      if (searchForm.customerId) {
-        searchField.push('customer_id')
-        searchValue.customer_id = searchForm.customerId
       }
       res = await searchBalanceSummary({
         search_field: JSON.stringify(searchField),
@@ -112,12 +97,11 @@ function handleRowClick(row: { customer_id: string }) {
 }
 
 function handleSearch() { pagination.page = 1; loadData() }
-function handleReset() { Object.assign(searchForm, { customerName: '', customerId: '' }); handleSearch() }
+function handleReset() { Object.assign(searchForm, { customerName: '' }); handleSearch() }
 
 const exportColumns = [
   { key: 'customer_name', label: '客户名称' },
-  { key: 'credit_amount', label: '授信余额' }, { key: 'prepayment_amount', label: '预付款余额' },
-  { key: 'gift_amount', label: '赠送余额' }, { key: 'balance', label: '总余额' },
+  { key: 'balance', label: '总余额' },
 ]
 
 onMounted(() => { loadData() })

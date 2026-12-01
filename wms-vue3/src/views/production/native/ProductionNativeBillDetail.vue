@@ -133,7 +133,7 @@
   <BillActionDialog :doc-key="docKey" :bill="selectedAction ? bill : null" :action="selectedAction"
     @close="selectedAction = null" @done="actionDone" @stale="actionStale" />
 
-  <el-dialog v-if="editor === 'header' || editor === 'add'" :class="{ 'native-stockin-add-dialog': editor === 'add' && docKey === 'finished-goods-stockin', 'native-stockin-product-dialog': editor === 'add' && docKey === 'finished-goods-stockin' && pickingProducts }"
+  <el-dialog v-if="editor === 'header' || editor === 'add'" :class="{ 'native-stockin-add-dialog': editor === 'add' && (docKey === 'finished-goods-stockin' || isPicking), 'native-stockin-product-dialog': editor === 'add' && (docKey === 'finished-goods-stockin' || isPicking) && pickingProducts }"
     :model-value="true" :title="editorTitle" :width="editor === 'add' ? 'min(980px, 94vw)' : 'min(540px, 94vw)'"
     :close-on-click-modal="false" :close-on-press-escape="!busy" :show-close="!busy" :before-close="beforeEditorClose"
     @update:model-value="(value: boolean) => !value && closeEditor()">
@@ -145,6 +145,8 @@
         </el-form-item>
         <el-form-item label="备注"><el-input v-model="headerRemark" type="textarea" maxlength="500" show-word-limit /></el-form-item>
       </el-form>
+      <NativePickingProductSelector v-else-if="editor === 'add' && isPicking" v-model="drafts"
+        :disabled="busy" :submit="saveEditor" @close="closeEditor" />
       <NativeBillItemEditor v-else-if="editor === 'add'" v-model="drafts" v-model:picking-products="pickingProducts"
         :doc-key="docKey" :sources="sources" :disabled="busy" inline-product-picker />
       <DeductionPreviewPanel v-if="editor === 'add' && needsPreview" :result="currentPreview" :labels="previewLabels(previewRows)" />
@@ -175,6 +177,7 @@ import type { ApiResponse } from '@/utils/request'
 import BillActionDialog from './components/BillActionDialog.vue'
 import DeductionPreviewPanel from './components/DeductionPreviewPanel.vue'
 import NativeBillItemEditor from './components/NativeBillItemEditor.vue'
+import NativePickingProductSelector from './components/NativePickingProductSelector.vue'
 import OperationLogPanel from './components/OperationLogPanel.vue'
 import { formatNativeDateTime, formatNativeLength, draftError, draftPayload, nativeError, previewItems, previewLabels, quantitySum, useNativeRequestId, validQuantity, type DraftLine } from './nativeBillForm'
 
@@ -313,7 +316,7 @@ function actionStale() {
 
 async function openEditor(mode: Editor, row?: NativeItemRow) {
   if (!bill.value || busy.value || editor.value) return
-  pickingProducts.value = mode === 'add' && docKey === 'finished-goods-stockin'
+  pickingProducts.value = mode === 'add' && (docKey === 'finished-goods-stockin' || isPicking)
   editor.value = mode
   editorVersion.value = bill.value.version
   editorError.value = ''
@@ -367,7 +370,7 @@ function closeEditor() {
 
 function beforeEditorClose(done: () => void) {
   if (busy.value) return
-  if (pickingProducts.value && (docKey !== 'finished-goods-stockin' || drafts.value.length > 0)) {
+  if (!isPicking && pickingProducts.value && (docKey !== 'finished-goods-stockin' || drafts.value.length > 0)) {
     pickingProducts.value = false
     return
   }
@@ -420,7 +423,7 @@ function editFields(row: NativeItemRow) {
 
 async function saveEditor() {
   const mode = editor.value
-  if (!mode || !bill.value || busy.value || pickingProducts.value) return
+  if (!mode || !bill.value || busy.value || (pickingProducts.value && !(isPicking && mode === 'add'))) return false
   editorError.value = ''
   if (needsPreview.value && !currentPreview.value?.can_submit) {
     editorError.value = '请先通过冲减预计算'
@@ -462,6 +465,7 @@ async function saveEditor() {
     editor.value = null
     if (!isReplayed(result.data)) ElMessage.success(result.message)
     await load()
+    return true
   } catch (err) {
     const info = nativeError(err)
     editorError.value = info.message
