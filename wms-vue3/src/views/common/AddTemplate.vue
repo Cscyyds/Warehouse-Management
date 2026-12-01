@@ -75,6 +75,7 @@
                   <el-form-item
                     :label="field.regionSource ? undefined : field.label"
                     :prop="field.key"
+                    :error="config?.type === 'organization' ? organizationErrors[field.key] : undefined"
                     :class="{ 'wms-required-mark': getRequiredMark(field) === true }"
                     :rules="getFieldRules(field)"
                   >
@@ -503,7 +504,7 @@
       <EmployeeSelectDialog v-else-if="currentDialogType === 'employee'" v-model="dialogVisible[dialogFieldKey]" @confirm="onEmployeeConfirm" />
       <CustomerSelectDialog v-else-if="currentDialogType === 'customer'" v-model="dialogVisible[dialogFieldKey]" @confirm="onCustomerConfirm" />
       <PurchaseOrderSelectDialog v-else-if="currentDialogType === 'purchaseOrder'" v-model="dialogVisible[dialogFieldKey]" :supplier-id="formData.supplier_id || ''" :monthly-only="currentDialogMonthlyOnly" @confirm="onPurchaseOrderConfirm" />
-      <PurchaseReturnSelectDialog v-else-if="currentDialogType === 'purchaseReturn'" v-model="dialogVisible[dialogFieldKey]" :multiple="false" @confirm="onPurchaseReturnConfirm" />
+      <PurchaseReturnSelectDialog v-else-if="currentDialogType === 'purchaseReturn'" v-model="dialogVisible[dialogFieldKey]" mode="refundable" :multiple="false" @confirm="onPurchaseReturnConfirm" />
       <SalesReturnSelectDialog v-else-if="currentDialogType === 'salesReturn'" v-model="dialogVisible[dialogFieldKey]" :customer-id="formData.customer_id || ''" @confirm="onSalesReturnConfirm" />
       <SalesOrderSelectDialog v-else-if="currentDialogType === 'salesOrder'" v-model="dialogVisible[dialogFieldKey]" @confirm="onSalesOrderConfirm" />
       <ProductSelectDialog v-model="tableDialogVisible.product" :supplier-id="formData.supplier_id || ''" :multiple="productDialogMultiple" @confirm="onProductConfirm" @confirm-multiple="onProductMultipleConfirm" />
@@ -519,7 +520,7 @@
       />
       <ProductUnitSelectDialog v-model="tableDialogVisible.unit" @confirm="onProductUnitConfirm" />
       <PendingReceiptSelectDialog v-model="tableDialogVisible.pendingReceipt" :supplier-id="formData.supplier_id || ''" @confirm="onPendingReceiptConfirm" />
-      <PendingReturnSelectDialog v-model="tableDialogVisible.pendingReturn" :supplier-id="formData.supplier_id || ''" :return-type="getPurchaseReturnType()" @confirm="onPendingReturnConfirm" />
+      <PendingReturnSelectDialog v-model="tableDialogVisible.pendingReturn" :supplier-id="formData.supplier_id || ''" @confirm="onPendingReturnConfirm" />
       <UnpaidOrderSelectDialog v-model="tableDialogVisible.unpaidOrder" :supplier-id="formData.supplier_id || ''" :exclude-order-ids="getExistingUnpaidOrderIds()" @confirmMultiple="onUnpaidOrdersConfirm" />
       <!-- 月结付款明细：锁定月结采购订单（settlement_type 固定 MONTHLY） -->
       <UnpaidOrderSelectDialog v-model="tableDialogVisible.monthlyUnpaidOrder" monthly-only :supplier-id="formData.supplier_id || ''" :exclude-order-ids="getExistingUnpaidOrderIds()" @confirmMultiple="onMonthlyUnpaidOrdersConfirm" />
@@ -544,9 +545,11 @@
       <DeductionReceiptSelectDialog
         v-model="deductionDialogVisible"
         :purchase-order-item-id="deductionDialogRow?.purchase_order_item_id || ''"
-        :required-deduction-qty="getRequiredDeductionQty(deductionDialogRow)"
+        :required-deduction-qty="getRequiredDeductionQty(deductionDialogRow) ?? 0"
         :return-qty="deductionDialogRow?.return_qty || 0"
         :remaining="deductionDialogRow?.remaining || 0"
+        :received-available="deductionDialogRow?.received_available ?? '—'"
+        :idle-qty="getPurchaseReturnIdleQty(deductionDialogRow) ?? '—'"
         :product-name="deductionDialogRow?.product_name || ''"
         :existing-deductions="deductionDialogRow?.receipt_item_deductions || []"
         @confirm="onDeductionConfirm"
@@ -589,6 +592,7 @@ function handleDetailValidation(event: Event) {
 }
 import { confirmAction } from '@/utils/actionDialog'
 import { showErrorDialog } from '@/utils/errorFeedback'
+import { organizationFieldErrors } from '@/utils/organizationForm'
 import { getProductMaintenancePolicy } from '@/api/modules/product'
 import type { ProductMaintenancePolicy } from '@/utils/productMaintenance'
 import { ref, reactive, computed, h, onActivated, onDeactivated, onBeforeMount, onMounted, onUnmounted, watch, nextTick } from 'vue'
@@ -651,7 +655,7 @@ import SalesReturnItemSelectDialog from '@/views/sales/SalesReturnItemSelectDial
 import SalesReturnSelectDialog from '@/views/sales/SalesReturnSelectDialog.vue'
 import ReturnDetailTable from '@/views/sales/ReturnDetailTable.vue'
 import PurchaseReturnDeductionStatus from '@/views/purchase/PurchaseReturnDeductionStatus.vue'
-import { isSavedPurchaseReturnItem, getRequiredPurchaseReturnDeductionQty as getRequiredDeductionQty } from '@/utils/purchaseReturnDeduction'
+import { isSavedPurchaseReturnItem, getRequiredPurchaseReturnDeductionQty as getRequiredDeductionQty, getPurchaseReturnIdleQty } from '@/utils/purchaseReturnDeduction'
 const route = useRoute()
 // 每个 keep-alive 标签固定自己的业务身份，避免切换另一张表单改变本页配置和主键。
 const formQuery = { ...route.query }
@@ -1198,6 +1202,7 @@ const formData = reactive<Record<string, any>>({})
 const detailLoaded = ref(false)
 const needsReload = ref(false)
 let originalData: Record<string, any> = {}
+const organizationErrors = reactive<Record<string, string>>({})
 let detailSequence = 0
 const sensitiveForm = useSensitiveForm(String(formQuery.type || ''), () => isEdit.value)
 const purchasePriceFields = useSensitiveFields({ interfacePath: () => '/tenant-products/detail', enabled: () => config.value?.type === 'purchaseOrder' })
@@ -2092,13 +2097,6 @@ async function onSupplierConfirm(supplier: any) {
   }
 }
 
-function getPurchaseReturnType() {
-  if (!formData.supplier_id) return ''
-  if (formData.is_monthly_settlement === 1 || formData.is_monthly_settlement === '1') return '月结'
-  if (formData.is_monthly_settlement === 0 || formData.is_monthly_settlement === '0') return '其他'
-  return ''
-}
-
 function onSupplierMultipleConfirm(suppliers: Array<{ supplier_id: string; supplier_name: string }>) {
   const key = dialogFieldKey.value
   if (!key) return
@@ -2297,6 +2295,7 @@ watch(formData, () => {
   const changedKeys = Object.keys(formData).filter(k => formData[k] !== prevFormSnapshot[k])
   prevFormSnapshot = { ...formData }
   if (!changedKeys.length) return
+  changedKeys.forEach(key => { delete organizationErrors[key] })
   config.value?.tabs.forEach((_, idx) => {
     const form = formRefs.value[idx]
     if (!form) return
@@ -2680,7 +2679,7 @@ function onPendingReceiptConfirm(items: Array<{ purchase_order_item_id: string; 
   tableDialogCtx.value = null
 }
 
-function onPendingReturnConfirm(items: Array<{ purchase_order_id: string; purchase_order_item_id: string; purchase_order_no: string; return_price: number; return_qty: number; remaining: number; product_name: string; product_code: string; category_name: string; specification: string; color: string; unit_name: string; purchase_price: string }>) {
+function onPendingReturnConfirm(items: Array<{ purchase_order_id: string; purchase_order_item_id: string; purchase_order_no: string; return_price: number; return_qty: number; remaining?: string | number; qty?: string | number; received_qty?: string | number; returned_qty?: string | number; pending_receipt_qty?: string | number; pending_return_qty?: string | number; exception_qty?: string | number; received_available?: string | number; product_name: string; product_code: string; category_name: string; specification: string; color: string; unit_name: string; purchase_price: string }>) {
   const ctx = tableDialogCtx.value
   if (!ctx) return
   if (!dynamicTableData[ctx.fieldKey]) dynamicTableData[ctx.fieldKey] = []
@@ -2701,6 +2700,13 @@ function onPendingReturnConfirm(items: Array<{ purchase_order_id: string; purcha
       return_price: item.return_price,
       return_qty: item.return_qty,
       remaining: item.remaining,
+      qty: item.qty,
+      received_qty: item.received_qty,
+      returned_qty: item.returned_qty,
+      pending_receipt_qty: item.pending_receipt_qty,
+      pending_return_qty: item.pending_return_qty,
+      exception_qty: item.exception_qty,
+      received_available: item.received_available,
       receipt_item_deductions: [],
       product_name: item.product_name,
       product_code: item.product_code,
@@ -2946,8 +2952,9 @@ function applyDetailFields(data: Record<string, any>) {
 
 function handleReset() {
   detailValidation.value = null
+  Object.keys(organizationErrors).forEach(key => delete organizationErrors[key])
   if (submitting.value || loading.value) return
-  if (sensitiveForm.binding && isEdit.value && detailLoaded.value) {
+  if ((sensitiveForm.binding || config.value?.type === 'organization') && isEdit.value && detailLoaded.value) {
     clearTreePickState()
     Object.keys(formData).forEach(key => delete formData[key])
     Object.keys(dynamicTableData).forEach(key => delete dynamicTableData[key])
@@ -2963,6 +2970,7 @@ function handleReset() {
 
 async function handleSubmit() {
   if (!config.value || isReadonly.value || submitting.value || loading.value || needsReload.value || (isEdit.value && !detailLoaded.value)) return
+  Object.keys(organizationErrors).forEach(key => delete organizationErrors[key])
   submitting.value = true
   try {
     if (localStorage.getItem('token') !== formSession) throw new Error('登录会话已变化，请重新打开表单')
@@ -3104,6 +3112,12 @@ async function handleSubmit() {
     }
   } catch (err: any) {
     if (err?.partialSave || err?.submissionUnknown) needsReload.value = true
+    if (config.value?.type === 'organization' && err?.response?.status === 422) {
+      const errors = organizationFieldErrors(err.response.data)
+      Object.assign(organizationErrors, errors)
+      const tab = config.value.tabs.findIndex(item => item.fields.some(field => errors[field.key]))
+      if (tab >= 0) activeTab.value = String(tab)
+    }
     if (err?.savedProductId) savedProductId.value = String(err.savedProductId)
     if (err?.detailError) {
       const tab = config.value?.tabs.findIndex(t => t.fields.some(f => f.key === 'items' && f.type === 'dynamic-table')) ?? -1
@@ -3175,7 +3189,7 @@ async function loadEditData() {
           data = await config.value.loadDetail(editId.value, cachedRow ?? undefined)
         } catch (err: any) {
           // 权限不足时不能用缓存的行数据兜底，否则会绕过详情接口的权限校验
-          if (err?.response?.status === 403 || sensitiveForm.binding) throw err
+          if (err?.response?.status === 403 || sensitiveForm.binding || config.value.type === 'organization') throw err
           // 无行数据可兜底时如实抛错（外层报「加载数据失败」），不能静默留空
           if (!cachedRow) throw err
           // 详情接口失败时静默降级为列表行数据：页面照样能编辑，但接口异常被掩盖，

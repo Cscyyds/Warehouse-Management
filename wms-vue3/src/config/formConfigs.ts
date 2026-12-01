@@ -1,4 +1,4 @@
-import { hasSufficientPurchaseReturnDeduction } from '@/utils/purchaseReturnDeduction'
+import { hasSufficientPurchaseReturnDeduction, getPurchaseReturnDeductionStatus } from '@/utils/purchaseReturnDeduction'
 import { isPurchasePrepayment, requiredPurchasePrepayment } from '@/utils/purchasePrepayment'
 import { confirmAction } from '@/utils/actionDialog'
 import { showErrorDialog } from '@/utils/errorFeedback'
@@ -87,6 +87,7 @@ import { useTradeModeStore } from '@/stores/tradeMode'
 import { expandRolePermissionIds } from '@/config/pagePermissionMap'
 import { getRolePermissionModeHint, groupRolePermissionTree } from '@/config/permissionTreeGrouping'
 import { normalizeSalesReturnProductStatus } from '@/utils/salesReturnProductStatus'
+import { organizationChanges } from '@/utils/organizationForm'
 
 export type FieldType = 'input' | 'textarea' | 'select' | 'radio' | 'tree-select' | 'tree' | 'date' | 'number' | 'section' | 'input-suffix' | 'dynamic-table' | 'embedded-table' | 'checkbox-group' | 'image-upload' | 'file-upload' | 'computed'
 
@@ -1168,9 +1169,10 @@ const formConfigMap: Record<string, SceneConfig> = {
     labelPosition: 'top',
     loadDetail: async (id: string) => {
       const res = await getOrgDetail(id)
+      if (!res.data.org || res.data.org.org_code !== id) throw new Error('机构详情与当前页面不一致，请重新打开编辑页')
       return res.data.org as unknown as Record<string, any>
     },
-    // 保存时全字段上传：未填字段传空值而不是省略字段（后端据此判断「字段存在但为空」）
+    // 创建资料可选；更新只发送相对已加载详情发生变化的字段。
     submitCreate: (data) => createOrg({
       org_name: data.org_name,
       org_full_name: data.org_full_name,
@@ -1184,41 +1186,30 @@ const formConfigMap: Record<string, SceneConfig> = {
       remark: data.remark,
       status: data.status
     }),
-    submitUpdate: (id, data) => updateOrg({
-      org_id: id,
-      org_name: data.org_name,
-      org_full_name: data.org_full_name,
-      sort_no: data.sort_no,
-      org_type: data.org_type,
-      status: data.status,
-      parent_id: data.parent_id || '0',
-      leader_name: data.leader_name,
-      contact_address: data.contact_address,
-      email: data.email,
-      post_code: data.post_code,
-      remark: data.remark
-    }),
+    submitUpdate: async (id, data, _files, context) => {
+      const changes = organizationChanges(id, data, context?.originalData ?? {})
+      if (Object.keys(changes).length === 1) return
+      return updateOrg({ ...changes, org_id: id })
+    },
     tabs: [
       {
         label: '机构信息',
         fields: [
           { key: 'section-base', label: '基本信息', type: 'section', span: 24 },
           { key: 'parent_id', label: '上级机构', type: 'tree-select', placeholder: '不选则为顶级机构', span: 12, checkStrictly: true, treeProps: { label: 'name', children: 'children', value: 'org_code' }, loadTreeData: async () => { const res = await getOrgTreeAll(); return res.data.org || [] } },
-          { key: 'org_name', label: '机构简称', type: 'input', required: true, placeholder: '请输入机构简称', span: 12 },
-          { key: 'org_full_name', requiredInEdit: true, label: '机构全称', type: 'input', placeholder: '请输入机构全称', span: 12 },
+          { key: 'org_name', label: '机构简称', type: 'input', required: true, placeholder: '请输入机构简称', span: 12, rules: [{ whitespace: true, required: true, message: '机构简称不能为空' }, { max: 100, message: '机构简称不能超过100个字符' }] },
+          { key: 'org_full_name', label: '机构全称', type: 'input', placeholder: '选填', span: 12, rules: [{ max: 200, message: '机构全称不能超过200个字符' }] },
           { key: 'org_type', label: '机构类型', type: 'select', required: true, placeholder: '请选择机构类型', filterable: true, loadOptions: getOrgTypeOptions, span: 12 },
-          { key: 'sort_no', label: '排序号', type: 'number', defaultValue: 0, span: 12 },
-          { key: 'leader_name', requiredInEdit: true, label: '负责人', type: 'input', placeholder: '请输入负责人', span: 12 },
+          { key: 'sort_no', label: '排序号', type: 'number', defaultValue: 0, min: 0, span: 12, rules: [{ type: 'integer', min: 0, message: '排序号必须为不小于0的整数' }] },
+          { key: 'leader_name', label: '负责人', type: 'input', placeholder: '选填', span: 12, rules: [{ max: 64, message: '负责人不能超过64个字符' }] },
           { key: 'status', label: '状态', type: 'radio', defaultValue: 1, options: [
             { label: '启用', value: 1 }, { label: '停用', value: 0 }
           ], span: 12 },
           { key: 'section-detail', label: '详细信息', type: 'section', span: 24 },
-          // 联系地址/邮箱/邮编：更新契约要求非空，新增态也按必填校验，
-          // 避免新增时留空、后续编辑被迫补录才能保存
-          { key: 'contact_address', required: true, label: '联系地址', type: 'input', placeholder: '请输入联系地址', span: 12 },
-          { key: 'email', required: true, label: '电子邮箱', type: 'input', placeholder: '请输入电子邮箱', span: 12, rules: [{ pattern: /^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/, message: '请输入正确的邮箱格式', trigger: 'blur' }] },
-          { key: 'post_code', required: true, label: '邮政编码', type: 'input', placeholder: '请输入邮政编码', span: 12 },
-          { key: 'remark', label: '备注信息', type: 'textarea', placeholder: '请输入备注信息', rows: 3, span: 24 }
+          { key: 'contact_address', label: '联系地址', type: 'input', placeholder: '选填', span: 12, rules: [{ max: 255, message: '联系地址不能超过255个字符' }] },
+          { key: 'email', label: '电子邮箱', type: 'input', placeholder: '选填', span: 12, rules: [{ type: 'email', transform: (value: unknown) => String(value ?? '').trim(), message: '邮箱格式不正确', trigger: 'blur' }] },
+          { key: 'post_code', label: '邮政编码', type: 'input', placeholder: '选填', span: 12, rules: [{ max: 20, message: '邮政编码不能超过20个字符' }] },
+          { key: 'remark', label: '备注信息', type: 'textarea', placeholder: '选填，清空后保存可删除原备注', rows: 3, span: 24, rules: [{ max: 500, message: '备注不能超过500个字符' }] }
         ]
       }
     ]
@@ -3781,8 +3772,11 @@ const formConfigMap: Record<string, SceneConfig> = {
         return createPurchaseReturn(noOrderData, { images: files?.images, attachments: files?.attachments })
       }
       for (const row of rawItems) {
+        if (getPurchaseReturnDeductionStatus(row) === '状态待确认') {
+          throw new Error(`明细"${row.product_name || ''}"的可退数量信息不完整，请重新选择采购明细后重试`)
+        }
         if (!hasSufficientPurchaseReturnDeduction(row)) {
-          throw new Error(`明细"${row.product_name || ''}"退货数量超出可退余量，且冲减数量不足，请补充冲减入库明细`)
+          throw new Error(`明细"${row.product_name || ''}"所需冲减数量尚未补足，请补充冲减入库明细`)
         }
       }
       const items = rawItems.map((row: any) => {
@@ -3830,8 +3824,11 @@ const formConfigMap: Record<string, SceneConfig> = {
       const newItems = allItems.filter((it: any) => !it.purchase_return_item_id)
       for (const row of newItems) {
         if (!String(row.purchase_order_item_id || '').trim()) continue
+        if (getPurchaseReturnDeductionStatus(row) === '状态待确认') {
+          throw new Error(`明细"${row.product_name || ''}"的可退数量信息不完整，请重新选择采购明细后重试`)
+        }
         if (!hasSufficientPurchaseReturnDeduction(row)) {
-          throw new Error(`明细"${row.product_name || ''}"退货数量超出可退余量，且冲减数量不足，请补充冲减入库明细`)
+          throw new Error(`明细"${row.product_name || ''}"所需冲减数量尚未补足，请补充冲减入库明细`)
         }
       }
       // 1. 更新主单

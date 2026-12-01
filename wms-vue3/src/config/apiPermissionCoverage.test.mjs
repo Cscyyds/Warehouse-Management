@@ -36,6 +36,8 @@ const INTENTIONALLY_UNREGISTERED = [
   'GET /api/v1/verification-codes/purposes',
   'GET /api/v1/amap/divisions',
   'GET /api/v1/tenant-employees/my-permissions',
+  // 本人员工代号仅走身份守卫，目标取自JWT，无需人事管理权限或按钮登记。
+  'POST /api/v1/tenant-users/me/external-code/update',
   // 扫码服务只读租户能力查询，不作为业务按钮权限。
   'GET /api/v1/tenant-wms/simple-mode/status',
 ]

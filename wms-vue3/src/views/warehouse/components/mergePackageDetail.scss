@@ -1,0 +1,21 @@
+.merge-trace-card {
+  min-width: 0;
+  padding: 20px;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-md, 8px);
+  background: var(--bg-white);
+  color: var(--text-primary);
+  overflow-wrap: anywhere;
+}
+.merge-trace-heading { margin: 0 0 18px; font-size: 18px; font-weight: 700; }
+.merge-trace-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr)); gap: 12px; margin: 0; }
+.merge-trace-fields > div { min-width: 0; padding: 12px 14px; border: 1px solid var(--border-color); border-radius: var(--radius-sm, 4px); background: var(--bg-page); }
+.merge-trace-fields dt { color: var(--el-text-color-regular); font-size: 14px; font-weight: 500; margin-bottom: 6px; }
+.merge-trace-fields dd { margin: 0; color: var(--text-primary); font-size: 18px; font-weight: 600; line-height: 1.55; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+// 全局状态标签用 !important 强制浅色文字；本页用高对比文字，底色仍保留状态语义。
+.merge-trace-card .el-tag { color: var(--text-primary) !important; font-size: 16px; font-weight: 650; height: auto; min-height: 30px; padding: 4px 10px; line-height: 1.5; white-space: normal; }
+.merge-trace-note { margin: 12px 0; color: var(--el-text-color-regular); font-size: 14px; line-height: 1.6; }
+.merge-trace-empty { padding: 16px; border: 1px dashed var(--border-color); border-radius: var(--radius-sm, 4px); color: var(--el-text-color-regular); font-size: 16px; }
+.merge-technical { margin-top: 16px; color: var(--el-text-color-regular); font-size: 14px; }
+.merge-technical summary { cursor: pointer; padding: 4px 0; }
+.merge-technical code { display: block; margin-top: 8px; padding: 12px 14px; color: var(--text-primary); background: var(--bg-page); border: 1px solid var(--border-color); border-radius: var(--radius-sm, 4px); font-size: 16px; font-weight: 600; overflow-wrap: anywhere; }

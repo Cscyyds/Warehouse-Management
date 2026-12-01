@@ -60,6 +60,8 @@ with sync_playwright() as playwright:
                     current = {**row, **(trace('legacy') if scenario == 'legacy' else {'inbound_traces': [trace('1'), trace('2')]})}
                     # 搜索是模糊匹配；相近 ID 排在前面时仍须使用本条的打印/出库数据。
                     data = {'list': [{**row, 'merge_package_id': 'mpb_fixture-other', 'printed_qty': 99, 'outbound_doc_no': 'WRONG'}, current], 'total': 2}
+                elif url.path.endswith('/merge-packages/operation-records'):
+                    data = {'merge_package_id': 'mpb_fixture', 'page': 1, 'page_size': 20, 'total': 0, 'history_complete': False, 'list': []}
                 route.fulfill(content_type='application/json', body=json.dumps({'success': True, 'code': 200, 'data': data}))
             elif url.netloc != urlsplit(base_url).netloc:
                 route.abort()
@@ -74,13 +76,15 @@ with sync_playwright() as playwright:
             expect(page.get_by_text('塑料盒名称', exact=True)).to_be_visible()
             expect(page.get_by_text('货架名称', exact=True)).to_be_visible()
         if scenario == 'legacy':
-            expect(page.get_by_text('IN-legacy', exact=True)).to_be_visible()
+            # 详情明确 null 具有权威性，不用列表旧单号复活该引用。
+            expect(page.get_by_text('IN-legacy', exact=True)).to_have_count(0)
         else:
+            page.get_by_role('button', name='来源追溯').click()
             expect(page.get_by_text('IN-1', exact=True)).to_be_visible()
             expect(page.get_by_text('IN-2', exact=True)).to_be_visible()
         if scenario != 'detail-only':
             expect(page.get_by_text('OUT-1', exact=True)).to_be_visible()
-            expect(page.locator('.num-cell').filter(has_text='7')).to_be_visible()
+            expect(page.locator('.summary-count').filter(has_text='7')).to_be_visible()
         assert errors == [], errors
         print(f'PASS: merge detail {scenario}')
         context.close()

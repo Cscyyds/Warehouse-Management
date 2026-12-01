@@ -7,6 +7,7 @@ import { migrationForm, type MigrationResult } from '../utils/migration'
  */
 import { get, post } from '@/utils/request'
 import type { ApiResponse } from '@/utils/request'
+import { organizationForm } from '@/utils/organizationForm'
 
 /** 组织树节点（query/search 接口返回，仅含 org_code/name/children） */
 export interface OrgTreeNode {
@@ -17,13 +18,14 @@ export interface OrgTreeNode {
 
 /** 组织完整详情（detail 接口返回，对应 sys_organization 表字段） */
 export interface OrgDetail {
-  id: number
   company_id: string
   org_code: string
   org_name: string
   org_full_name: string | null
   sort_no: number
   org_type: string
+  org_type_label: string | null
+  name: string
   parent_id: string | null
   leader_name: string | null
   contact_address: string | null
@@ -62,7 +64,7 @@ export interface OrgDetailResponse {
 /** 创建组织入参（租客员工接口 tenant-orgs） */
 export interface OrgCreatePayload {
   org_name: string
-  sort_no: number
+  sort_no?: number
   org_type: string
   status?: number
   org_full_name?: string
@@ -120,15 +122,6 @@ function toFormData(data: Record<string, unknown>): URLSearchParams {
     if (value !== undefined && value !== null && value !== '') {
       params.append(key, String(value))
     }
-  })
-  return params
-}
-
-/** 机构新增/修改专用序列化：未填字段（undefined/null）一律传空串，保证字段不被省略 */
-function toFormDataKeepEmpty(data: Record<string, unknown>): URLSearchParams {
-  const params = new URLSearchParams()
-  Object.entries(data).forEach(([key, value]) => {
-    params.append(key, value === undefined || value === null ? '' : String(value))
   })
   return params
 }
@@ -195,7 +188,7 @@ export function searchOrg(params: {
 
 /** 创建组织（租客员工接口） */
 export function createOrg(data: OrgCreatePayload): Promise<ApiResponse<OrgDetail>> {
-  return post<OrgDetail>('/api/v1/tenant-orgs', toFormDataKeepEmpty(data as unknown as Record<string, unknown>))
+  return post<OrgDetail>('/api/v1/tenant-orgs', organizationForm(data as unknown as Record<string, unknown>))
 }
 
 /** 创建组织（平台管理员接口） */
@@ -205,7 +198,7 @@ export function createPlatformOrg(data: PlatformOrgCreatePayload): Promise<ApiRe
 
 /** 修改组织 */
 export function updateOrg(data: OrgUpdatePayload): Promise<ApiResponse<OrgDetail>> {
-  return post<OrgDetail>('/api/v1/tenant-orgs/update', toFormDataKeepEmpty(data as unknown as Record<string, unknown>))
+  return post<OrgDetail>('/api/v1/tenant-orgs/update', organizationForm(data as unknown as Record<string, unknown>))
 }
 
 /** 删除组织 */

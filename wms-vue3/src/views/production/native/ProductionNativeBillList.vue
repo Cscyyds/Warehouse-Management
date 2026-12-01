@@ -9,6 +9,7 @@
       </el-button>
       <el-button v-perm="nativePermission('POST', docKey, 'audit')" :disabled="!selectedRows.length" @click="selectBatchAction('approve')">审核</el-button>
       <el-button v-perm="nativePermission('POST', docKey, 'unaudit')" :disabled="!selectedRows.length" @click="selectBatchAction('unaudit')">反审核</el-button>
+      <el-button v-perm="nativePermission('POST', docKey, 'warehouse/send')" type="primary" :disabled="!selectedRows.length || loading" @click="selectBatchAction('send')">发送仓库</el-button>
       <el-button :loading="loading" @click="load()"><el-icon><Refresh /></el-icon>刷新</el-button>
     </template>
     <template #search>
@@ -65,7 +66,7 @@ import { ElMessage } from 'element-plus'
 import { Plus, Refresh } from '@element-plus/icons-vue'
 import ListTemplate from '@/views/common/ListTemplate.vue'
 import { listNativeBills, searchNativeBills, type NativeDocKey, type NativeHeaderRow, type NativeListQuery, type NativeSearchCondition } from '@/api/modules/productionNative'
-import { BILL_ACTIONS, canRunBillAction, nativeBillColumns, nativeBillPath, nativePermission, type BillAction } from '@/config/productionNativeDocConfig'
+import { BATCH_BILL_ACTION_LABELS, BILL_ACTIONS, canRunBillAction, nativeBillColumns, nativeBillPath, nativePermission, type BatchBillAction, type BillAction } from '@/config/productionNativeDocConfig'
 import BillActionDialog from './components/BillActionDialog.vue'
 import BatchBillActionDialog from './components/BatchBillActionDialog.vue'
 import { formatNativeDateTime, nativeError } from './nativeBillForm'
@@ -89,7 +90,7 @@ const target = ref<NativeHeaderRow | null>(null)
 const selectedAction = ref<BillAction | null>(null)
 const selectedRows = ref<NativeHeaderRow[]>([])
 const batchTargets = shallowRef<NativeHeaderRow[]>([])
-const batchAction = ref<'approve' | 'unaudit' | null>(null)
+const batchAction = ref<BatchBillAction | null>(null)
 let sort: NativeListQuery = {}
 let queryId = 0
 
@@ -169,7 +170,7 @@ function refreshStaleAction() {
   showErrorDialog('单据已更新，请确认最新状态后重新操作')
 }
 
-function selectBatchAction(action: 'approve' | 'unaudit') {
+function selectBatchAction(action: BatchBillAction) {
   if (!selectedRows.value.length) return
   if (selectedRows.value.length > 100) {
     showErrorDialog('单次最多操作 100 张单据，请调整选择')
@@ -177,7 +178,7 @@ function selectBatchAction(action: 'approve' | 'unaudit') {
   }
   const invalid = selectedRows.value.filter(row => !canRunBillAction(action, row))
   if (invalid.length) {
-    showErrorDialog(`以下单据当前状态不允许${action === 'approve' ? '审核' : '反审核'}：${invalid.map(row => row.bill_no).join('、')}。`)
+    showErrorDialog(`以下单据当前状态不允许${BATCH_BILL_ACTION_LABELS[action]}：${invalid.map(row => row.bill_no).join('、')}。`)
     return
   }
   batchTargets.value = [...selectedRows.value]

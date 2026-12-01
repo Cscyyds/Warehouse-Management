@@ -11,8 +11,10 @@
       <div class="deduction-info">
         <span>商品：<b>{{ productName }}</b></span>
         <span>退货数量：<b>{{ returnQty }}</b></span>
-        <span>可退余量：<b>{{ remaining }}</b></span>
-        <span>需冲减数量：<b class="text-danger">{{ requiredDeductionQty }}</b></span>
+        <span>总可退余量：<b>{{ remaining }}</b></span>
+        <span>已入库可用量：<b>{{ receivedAvailable }}</b></span>
+        <span>空闲量：<b>{{ idleQty }}</b></span>
+        <span>最少冲减量：<b class="text-danger">{{ requiredDeductionQty }}</b></span>
         <span>已选冲减合计：<b :class="deductionTotal >= requiredDeductionQty ? 'text-success' : 'text-warning'">{{ deductionTotal }}</b></span>
       </div>
     </div>
@@ -72,6 +74,7 @@
 
 <script setup lang="ts">
 import { showErrorDialog } from '@/utils/errorFeedback'
+import { getSelectedPurchaseReturnDeductionQty } from '@/utils/purchaseReturnDeduction'
 import { ref, reactive, computed } from 'vue'
 import { ElMessage } from 'element-plus'
 import {
@@ -85,6 +88,8 @@ const props = defineProps<{
   purchaseOrderItemId: string
   requiredDeductionQty: number
   returnQty: number | string
+  receivedAvailable: number | string
+  idleQty: number | string
   remaining: number | string
   productName: string
   existingDeductions?: ReceiptItemDeduction[]
@@ -100,7 +105,7 @@ const list = ref<AvailableDeductionReceiptItem[]>([])
 const deductionQtyMap = reactive<Record<string, number>>({})
 
 const deductionTotal = computed(() => {
-  return Object.values(deductionQtyMap).reduce((sum, qty) => sum + (qty || 0), 0)
+  return getSelectedPurchaseReturnDeductionQty(Object.values(deductionQtyMap).map(deduction_qty => ({ deduction_qty })))
 })
 
 const canConfirm = computed(() => {
@@ -162,7 +167,7 @@ function handleConfirm() {
     ElMessage.warning('请至少为一条入库明细填写冲减数量')
     return
   }
-  const total = deductions.reduce((sum, d) => sum + Number(d.deduction_qty), 0)
+  const total = getSelectedPurchaseReturnDeductionQty(deductions)
   if (total < props.requiredDeductionQty) {
     ElMessage.warning(`冲减合计 ${total} 不足，需要至少 ${props.requiredDeductionQty}`)
     return
