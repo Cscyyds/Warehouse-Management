@@ -7,6 +7,12 @@
     @update:model-value="$emit('update:modelValue', $event)"
   >
     <el-form :model="filter" inline size="small" class="filter-form">
+      <el-form-item label="结算类型">
+        <el-select v-model="filter.returnType" style="width:150px" @change="handleReturnTypeChange">
+          <el-option label="非月结" value="其他" />
+          <el-option label="月结" value="月结" />
+        </el-select>
+      </el-form-item>
       <el-form-item label="产品名称">
         <el-input v-model="filter.productName" placeholder="请输入" clearable style="width:150px" @keydown.enter="onSearchEnter($event, handleSearch)" />
       </el-form-item>
@@ -124,7 +130,6 @@ import {
 const props = defineProps<{
   modelValue: boolean
   supplierId: string
-  returnType?: string
 }>()
 
 const emit = defineEmits<{
@@ -135,7 +140,14 @@ const emit = defineEmits<{
     purchase_order_no: string
     return_price: number
     return_qty: number
-    remaining: number
+    remaining?: number | string
+    qty?: string | number
+    received_qty?: string | number
+    returned_qty?: string | number
+    pending_receipt_qty?: string | number
+    pending_return_qty?: string | number
+    exception_qty?: string | number
+    received_available?: string | number
     product_name: string
     product_code: string
     category_name: string
@@ -151,18 +163,18 @@ const list = ref<AvailableOrderItem[]>([])
 const selected = ref<AvailableOrderItem[]>([])
 const returnPriceMap = reactive<Record<string, number>>({})
 const returnQtyMap = reactive<Record<string, number>>({})
-const filter = reactive({ productName: '', orderNo: '' })
+const filter = reactive({ returnType: '其他', productName: '', orderNo: '' })
+let loadVersion = 0
 const { loading, pagination, clearPaginationTotal, resetPage, indexMethod, withMinLoading } = useRemoteDialogPagination()
 
 useDialogOpenReload({
   visible: () => props.modelValue,
   reset: () => {
-    selected.value = []
+    clearPendingSelection()
+    filter.returnType = '其他'
     filter.productName = ''
     filter.orderNo = ''
     resetPage()
-    Object.keys(returnPriceMap).forEach(k => delete returnPriceMap[k])
-    Object.keys(returnQtyMap).forEach(k => delete returnQtyMap[k])
   },
   load: loadData,
 })
@@ -172,30 +184,34 @@ useDialogDependencyReload({
   dependency: () => props.supplierId,
   isReady: (supplierId) => !!supplierId,
   reset: () => {
-    selected.value = []
+    clearPendingSelection()
     resetPage()
   },
   load: loadData,
 })
 
-useDialogDependencyReload({
-  visible: () => props.modelValue,
-  dependency: () => props.returnType,
-  isReady: (returnType) => String(returnType || '').trim() === '月结' || String(returnType || '').trim() === '其他',
-  reset: () => {
-    selected.value = []
-    resetPage()
-  },
-  load: loadData,
-})
+function clearPendingSelection() {
+  tableRef.value?.clearSelection()
+  selected.value = []
+  list.value = []
+  clearPaginationTotal()
+  Object.keys(returnPriceMap).forEach(k => delete returnPriceMap[k])
+  Object.keys(returnQtyMap).forEach(k => delete returnQtyMap[k])
+}
+
+function handleReturnTypeChange() {
+  clearPendingSelection()
+  handleSearch()
+}
 
 async function loadData() {
+  const version = ++loadVersion
   if (!props.supplierId) {
     list.value = []
     clearPaginationTotal()
     return
   }
-  const returnType = String(props.returnType || '').trim()
+  const returnType = filter.returnType
   if (returnType !== '月结' && returnType !== '其他') {
     list.value = []
     clearPaginationTotal()
@@ -215,20 +231,21 @@ async function loadData() {
       if (!hasFilter) {
         return getAvailableOrderItems({
           supplier_id: props.supplierId,
-          return_type: '其他',
+          return_type: returnType,
           page: pagination.page,
           page_size: pagination.pageSize
         })
       }
       return searchAvailableOrderItems({
         supplier_id: props.supplierId,
-        return_type: '其他',
+        return_type: returnType,
         search_field,
         search_value,
         page: pagination.page,
         page_size: pagination.pageSize
       })
     })
+    if (version !== loadVersion) return
     const { items, total, page_size } = unwrapListData<any>(res)
     // 列表接口返回嵌套结构 { order_no, children: [...] }，搜索接口返回扁平结构
     // 统一展平：children 存在则展开并合并父级 order_no/order_date
@@ -259,13 +276,19 @@ async function loadData() {
       }
     })
   } catch {
+    if (version !== loadVersion) return
     list.value = []
     pagination.total = 0
   }
 }
 
 function handleSearch() { resetPage(); loadData() }
-function handleReset() { filter.productName = ''; filter.orderNo = ''; handleSearch() }
+function handleReset() {
+  filter.returnType = '其他'
+  filter.productName = ''
+  filter.orderNo = ''
+  handleReturnTypeChange()
+}
 
 function handlePageChange() {
   loadData()
@@ -300,7 +323,14 @@ function handleConfirm() {
       purchase_order_no: row.purchase_order_no || '',
       return_price: returnPriceMap[key],
       return_qty: returnQtyMap[key] || 1,
-      remaining: Number(row.remaining) || 0,
+      remaining: row.remaining,
+      qty: row.qty,
+      received_qty: row.received_qty,
+      returned_qty: row.returned_qty,
+      pending_receipt_qty: row.pending_receipt_qty,
+      pending_return_qty: row.pending_return_qty,
+      exception_qty: row.exception_qty,
+      received_available: row.received_available,
       product_name: row.product_name || '',
       product_code: row.product_code || '',
       category_name: row.category_name || '',

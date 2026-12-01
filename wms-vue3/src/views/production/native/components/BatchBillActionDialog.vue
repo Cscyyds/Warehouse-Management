@@ -14,15 +14,16 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { ElMessage } from 'element-plus'
-import { auditNativeBills, unauditNativeBills, isReplayed, type NativeDocKey, type NativeHeaderRow } from '@/api/modules/productionNative'
+import { auditNativeBills, unauditNativeBills, sendNativeBills, isReplayed, type NativeDocKey, type NativeHeaderRow } from '@/api/modules/productionNative'
+import { BATCH_BILL_ACTION_LABELS, type BatchBillAction } from '@/config/productionNativeDocConfig'
 import { nativeError, useNativeRequestId } from '../nativeBillForm'
 
-const props = defineProps<{ docKey: NativeDocKey; bills: NativeHeaderRow[]; action: 'approve' | 'unaudit' | null }>()
+const props = defineProps<{ docKey: NativeDocKey; bills: NativeHeaderRow[]; action: BatchBillAction | null }>()
 const emit = defineEmits<{ close: []; done: []; stale: [] }>()
 const saving = ref(false)
 const error = ref('')
 const request = useNativeRequestId()
-const label = computed(() => props.action === 'approve' ? '批量审核' : '批量反审核')
+const label = computed(() => props.action ? `批量${BATCH_BILL_ACTION_LABELS[props.action]}` : '')
 
 function close() {
   if (!saving.value) { error.value = ''; emit('close') }
@@ -38,7 +39,7 @@ async function submit() {
   try {
     const result = action === 'approve'
       ? await auditNativeBills(docKey, { ...payload, action: 'PASS' }, { silent: true })
-      : await unauditNativeBills(docKey, payload, { silent: true })
+      : await ({ unaudit: unauditNativeBills, send: sendNativeBills }[action])(docKey, payload, { silent: true })
     request.clear()
     if (!isReplayed(result.data)) ElMessage.success(result.message)
     emit('done')

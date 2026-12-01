@@ -1,10 +1,17 @@
-/** 已有退货行读取接口的实际冲减量；新增行校验本次冲减选择。 */
+/** 已有行读取实际冲减量；新增行按确认的两分支公式计算最少冲减量。 */
 export interface PurchaseReturnDeductionRow {
   purchase_return_item_id?: unknown
   purchase_order_item_id?: unknown
   deducted_receipt_qty?: unknown
   return_qty?: unknown
   remaining?: unknown
+  qty?: unknown
+  received_qty?: unknown
+  returned_qty?: unknown
+  pending_receipt_qty?: unknown
+  pending_return_qty?: unknown
+  exception_qty?: unknown
+  received_available?: unknown
   receipt_item_deductions?: unknown
 }
 
@@ -20,19 +27,47 @@ function readQuantity(value: unknown): number | undefined {
 }
 
 // 接口数量精度为四位小数，以整数比较，避免 0.4 - 0.1 > 0.3 的误判。
-function quantityUnits(value: unknown): number {
-  return Math.round((readQuantity(value) ?? 0) * 10000)
+function quantityUnits(value: unknown): number | undefined {
+  const quantity = readQuantity(value)
+  return quantity === undefined ? undefined : Math.round(quantity * 10000)
 }
 
-export function getRequiredPurchaseReturnDeductionQty(row?: PurchaseReturnDeductionRow | null): number {
+export function getPurchaseReturnIdleQty(row?: PurchaseReturnDeductionRow | null): number | undefined {
+  if (!row) return undefined
+  const total = quantityUnits(row.qty)
+  if (total === undefined) return undefined
+  let idle = total
+  for (const value of [row.received_qty, row.returned_qty, row.pending_receipt_qty, row.pending_return_qty, row.exception_qty]) {
+    const occupied = quantityUnits(value)
+    if (occupied === undefined) return undefined
+    idle -= occupied
+  }
+  return Math.max(0, idle) / 10000
+}
+
+/** 缺少当前分支必需的字段时返回 undefined，不能当成0或累计入库量放行。 */
+export function getRequiredPurchaseReturnDeductionQty(row?: PurchaseReturnDeductionRow | null): number | undefined {
   if (!row) return 0
-  return Math.max(quantityUnits(row.return_qty) - quantityUnits(row.remaining), 0) / 10000
+  const requested = quantityUnits(row.return_qty)
+  const remaining = quantityUnits(row.remaining)
+  if (requested === undefined || remaining === undefined) return undefined
+  // 此分支不依赖已入库可用量及空闲量。
+  if (requested > remaining) return (requested - remaining) / 10000
+  const receivedAvailable = quantityUnits(row.received_available)
+  const idle = quantityUnits(getPurchaseReturnIdleQty(row))
+  if (receivedAvailable === undefined || idle === undefined) return undefined
+  return Math.max(0, requested - receivedAvailable - idle) / 10000
+}
+
+export function getSelectedPurchaseReturnDeductionQty(value: unknown): number {
+  const deductions = Array.isArray(value) ? value : []
+  return deductions.reduce((sum, item) => sum + (quantityUnits(item?.deduction_qty) ?? 0), 0) / 10000
 }
 
 export function hasSufficientPurchaseReturnDeduction(row: PurchaseReturnDeductionRow): boolean {
-  const required = Math.max(quantityUnits(row.return_qty) - quantityUnits(row.remaining), 0)
-  const deductions = Array.isArray(row.receipt_item_deductions) ? row.receipt_item_deductions : []
-  const selected = deductions.reduce((sum, item) => sum + quantityUnits(item?.deduction_qty), 0)
+  const required = quantityUnits(getRequiredPurchaseReturnDeductionQty(row))
+  if (required === undefined) return false
+  const selected = quantityUnits(getSelectedPurchaseReturnDeductionQty(row.receipt_item_deductions)) ?? 0
   return selected >= required
 }
 
@@ -44,7 +79,8 @@ export function getPurchaseReturnDeductionStatus(row: PurchaseReturnDeductionRow
   }
   // 无采购记录的新增行不允许冲减入库。
   if (!String(row.purchase_order_item_id ?? '').trim()) return '无需冲减'
-  const required = Math.max(quantityUnits(row.return_qty) - quantityUnits(row.remaining), 0)
+  const required = getRequiredPurchaseReturnDeductionQty(row)
+  if (required === undefined) return '状态待确认'
   if (required === 0) return '无需冲减'
   return hasSufficientPurchaseReturnDeduction(row) ? '已补足' : '待补冲减'
 }

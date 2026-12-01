@@ -525,7 +525,8 @@ export const PAGE_PERMS_BY_TITLE: Record<string, PagePermBinding> = {
   '付款单': { view: FIN_PAYMENT_VIEW, deps: [...DEP_BANK, ...DEP_SUBJECT], all: [...FIN_PAYMENT_VIEW, ...FIN_PAYMENT_WRITE, ...DEP_BANK, ...DEP_SUBJECT] },
   '月结付款单': { view: FIN_MONTHLY_PAYMENT_VIEW, deps: [...DEP_BANK, ...DEP_SUBJECT, ...DEP_PUR_RETURN_PICK, ...DEP_UNPAID_PO], all: [...FIN_MONTHLY_PAYMENT_VIEW, ...FIN_MONTHLY_PAYMENT_WRITE, ...DEP_BANK, ...DEP_SUBJECT, ...DEP_PUR_RETURN_PICK, ...DEP_UNPAID_PO] },
   '预付款单': { view: FIN_PREPAYMENT_VIEW, deps: [...DEP_BANK, ...DEP_SUBJECT, ...DEP_SUPPLIER_PICK], all: [...FIN_PREPAYMENT_VIEW, ...FIN_PREPAYMENT_WRITE, ...DEP_BANK, ...DEP_SUBJECT, ...DEP_SUPPLIER_PICK] },
-  '其他付款': { view: FIN_OTHER_PAYMENT_VIEW, deps: [...DEP_BANK, ...DEP_SUBJECT], all: [...FIN_OTHER_PAYMENT_VIEW, ...FIN_OTHER_PAYMENT_WRITE, ...DEP_BANK, ...DEP_SUBJECT] },
+  // 销售退款（SALES_REFUND）需「选择销售退货单」弹窗：走 payable-for-customer[/search]，两个码经 deps 补全
+  '其他付款': { view: FIN_OTHER_PAYMENT_VIEW, deps: [...DEP_BANK, ...DEP_SUBJECT, ...DEP_PAYABLE_SR], all: [...FIN_OTHER_PAYMENT_VIEW, ...FIN_OTHER_PAYMENT_WRITE, ...DEP_BANK, ...DEP_SUBJECT, ...DEP_PAYABLE_SR] },
   // ── 配送管理 ──
   '配送任务': { view: DEL_TASK_VIEW, all: [...DEL_TASK_VIEW, ...DEL_TASK_WRITE] },
   '物流单号管理': { view: LGST_VIEW, deps: [...DEP_LOGISTICS, ...DEP_DRV_OPTIONS], all: [...LGST_VIEW, ...LGST_WRITE, ...DEP_LOGISTICS, ...DEP_DRV_OPTIONS] },

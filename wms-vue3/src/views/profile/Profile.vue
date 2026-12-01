@@ -56,6 +56,16 @@
               <template #suffix><el-icon><User /></el-icon></template>
             </el-input>
           </el-form-item>
+          <el-form-item label="员工代号：" :error="externalCodeError">
+            <el-input
+              v-model="form.external_code"
+              placeholder="请输入员工代号"
+              maxlength="64"
+              show-word-limit
+              :disabled="!profileReady || saving"
+              @input="externalCodeError = ''"
+            />
+          </el-form-item>
           <el-form-item label="电子邮箱：">
             <el-input v-model="form.email" placeholder="请输入电子邮箱">
               <template #suffix><el-icon><Message /></el-icon></template>
@@ -136,6 +146,8 @@
             最近登录：时间：{{ lastLoginTime }}　IP：{{ lastLoginIp }}
           </div>
 
+          <el-alert v-if="partialSaveMessage" :title="partialSaveMessage" type="warning" :closable="false" show-icon />
+
           <el-form-item class="form-actions">
             <el-button type="primary" :loading="saving" :disabled="!profileReady" @click="handleSave">
               <el-icon><Check /></el-icon>保存
@@ -152,11 +164,12 @@
 
 <script setup lang="ts">
 import { showErrorDialog } from '@/utils/errorFeedback'
+import { selfExternalCodeChange } from '@/utils/selfProfile'
 import { ref, reactive, onMounted, computed, onBeforeUnmount, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { User, Message, Cellphone, Phone, Check, RefreshLeft } from '@element-plus/icons-vue'
-import { updateMyProfile, updateUserSecure, getMyProfile, uploadUserAvatar } from '@/api'
+import { updateMyProfile, updateMyExternalCode, updateUserSecure, getMyProfile, uploadUserAvatar } from '@/api'
 import type { VerificationChannel } from '@/api'
 import { useVerificationCode } from '@/composables/useVerificationCode'
 import { useUserStore } from '@/stores/user'
@@ -167,7 +180,12 @@ const router = useRouter()
 const userStore = useUserStore()
 
 const operatorName = localStorage.getItem('operator_name') || ''
-const operatorId = localStorage.getItem('operator_id') || ''
+// 保存对象只取身份接口返回的本人 ID，不能使用路由参数或可过期的账号展示缓存。
+const profileUserId = ref('')
+const profileSession = localStorage.getItem('token') || ''
+const externalCodeError = ref('')
+const partialSaveMessage = ref('')
+const isCurrentProfileSession = () => !!profileSession && localStorage.getItem('token') === profileSession
 
 const maleAvatar = maleAvatarImg
 const femaleAvatar = femaleAvatarImg
@@ -199,6 +217,7 @@ syncCurrentAvatar(originalAvatarUrl.value)
 
 const form = reactive({
   user_name: operatorName,
+  external_code: '',
   email: '',
   mobile: '',
   office_phone: '',
@@ -318,15 +337,22 @@ async function handleSendCode() {
 
 async function handleSave() {
   if (saving.value || !profileReady.value) return
-  if (!operatorId) {
-    showErrorDialog('未获取到用户ID，请重新登录')
+  if (!isCurrentProfileSession() || !profileUserId.value) {
+    showErrorDialog('当前账号已变化或本人信息未加载，请重新打开个人中心')
     return
   }
   if (hasMultipleSecureChanges.value) {
     ElMessage.warning('邮箱和手机号需要分别修改并完成验证')
     return
   }
-  const profilePayload: Parameters<typeof updateMyProfile>[0] = { target_user_id: operatorId }
+  const profilePayload: Parameters<typeof updateMyProfile>[0] = { target_user_id: profileUserId.value }
+  let externalCode: string | undefined
+  try {
+    externalCode = selfExternalCodeChange(form.external_code, originalForm.external_code)
+  } catch (error) {
+    externalCodeError.value = error instanceof Error ? error.message : '员工代号格式不正确'
+    return
+  }
   const normalizedName = form.user_name.trim()
   const normalizedMobile = normalizedFormMobile.value
   const normalizedEmail = normalizedFormEmail.value
@@ -348,7 +374,7 @@ async function handleSave() {
   const shouldUpdateProfile = Object.keys(profilePayload).length > 1
   const shouldUpdateSecure = requiresSensitiveVerification.value
   const hasAvatarChanged = !!pendingAvatarFile.value
-  if (!shouldUpdateProfile && !shouldUpdateSecure && !hasAvatarChanged) {
+  if (externalCode === undefined && !shouldUpdateProfile && !shouldUpdateSecure && !hasAvatarChanged) {
     ElMessage.info('未检测到可保存的变更')
     return
   }
@@ -358,19 +384,34 @@ async function handleSave() {
   }
 
   saving.value = true
+  partialSaveMessage.value = ''
+  let externalCodeSaved = false
+  let savingExternalCode = false
   try {
+    if (externalCode !== undefined) {
+      savingExternalCode = true
+      const res = await updateMyExternalCode(externalCode)
+      if (!isCurrentProfileSession()) return
+      form.external_code = res.data.external_code
+      originalForm.external_code = res.data.external_code
+      externalCodeSaved = true
+      savingExternalCode = false
+    }
     if (shouldUpdateProfile) {
       await updateMyProfile(profilePayload)
+      if (!isCurrentProfileSession()) return
       if (profilePayload.office_phone !== undefined) originalForm.office_phone = profilePayload.office_phone
       if (profilePayload.user_name !== undefined) originalForm.user_name = profilePayload.user_name
     }
     if (shouldUpdateSecure && secureField.value) {
+      if (!isCurrentProfileSession()) return
       const secureValue = secureField.value === 'email' ? normalizedEmail : normalizedMobile
       await updateUserSecure({
         field_name: secureField.value,
         value: secureValue,
         verification_code: verificationCode.value.trim(),
       })
+      if (!isCurrentProfileSession()) return
       if (secureField.value === 'email') {
         serverEmail.value = normalizedEmail
         form.email = normalizedEmail
@@ -390,7 +431,9 @@ async function handleSave() {
       serverMobile.value = profilePayload.mobile
     }
     if (hasAvatarChanged) {
+      if (!isCurrentProfileSession()) return
       const avatarRes = await uploadUserAvatar(pendingAvatarFile.value as File)
+      if (!isCurrentProfileSession()) return
       const savedAvatarUrl = avatarRes.data?.avatar_url || ''
       originalAvatarUrl.value = savedAvatarUrl
       userStore.setAvatar(savedAvatarUrl)
@@ -402,12 +445,26 @@ async function handleSave() {
     form.user_name = normalizedName; form.office_phone = normalizedOfficePhone
     Object.assign(originalForm, form)
     ElMessage.success('保存成功')
-  } catch {
+  } catch (error: any) {
+    if (!isCurrentProfileSession()) return
+    if (externalCodeSaved) partialSaveMessage.value = '员工代号已保存；其他资料未全部保存，请核对提示后重试'
+    if (savingExternalCode) {
+      const body = error?.response?.data
+      const errors = Array.isArray(body?.data) ? body.data : Array.isArray(body?.detail) ? body.detail : []
+      const fieldError = errors.find((item: any) => Array.isArray(item.loc) && item.loc.at(-1) === 'external_code')
+      if (fieldError?.msg) externalCodeError.value = fieldError.msg
+      else if (error?.response?.status === 400 && typeof body?.data === 'string' && /(?:外部编号|员工代号)已存在/.test(body.data)) {
+        externalCodeError.value = '该员工代号已被使用，请更换'
+      }
+    }
+    if (!error?.__handledMessage) showErrorDialog(error?.message || '保存失败')
     // 错误已由 request 拦截器统一处理
   } finally { saving.value = false }
 }
 
 function handleReset() {
+  externalCodeError.value = ''
+  partialSaveMessage.value = ''
   Object.assign(form, originalForm)
   form.email = serverEmail.value
   form.mobile = serverMobile.value
@@ -438,9 +495,12 @@ onMounted(async () => {
     // 自身信息走身份级接口（仅验登录，无需员工管理接口权限）；此前误用
     // tenant-users/search，导致无员工管理权限的账号进个人中心必弹「权限不足」
     const res = await getMyProfile()
+    if (!isCurrentProfileSession()) return
     const user = res.data
-    if (user) {
+    if (user?.user_id) {
+      profileUserId.value = user.user_id
       form.user_name = user.user_name || storedName
+      form.external_code = user.external_code || ''
       form.office_phone = user.office_phone || ''
       form.email = user.email || ''
       form.mobile = user.mobile || ''

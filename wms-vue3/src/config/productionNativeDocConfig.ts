@@ -28,6 +28,8 @@ export function nativeBillColumns(docKey: NativeDocKey): Column[] {
 }
 
 export type BillAction = 'approve' | 'reject' | 'unaudit' | 'send' | 'cancelSend' | 'delete'
+export const BATCH_BILL_ACTION_LABELS = { approve: '审核', unaudit: '反审核', send: '发送仓库' } as const
+export type BatchBillAction = keyof typeof BATCH_BILL_ACTION_LABELS
 export const BILL_ACTIONS = [
   { key: 'approve', label: '审核通过', endpoint: 'audit' },
   { key: 'reject', label: '驳回', endpoint: 'audit' },

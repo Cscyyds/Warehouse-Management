@@ -969,6 +969,7 @@ export interface AvailableOrderItem {
   pending_return_qty: string
   exception_qty: string
   remaining: string
+  received_available?: string | number // 公式中的已入库可用量，不可用累计 received_qty 替代
 }
 
 /** 接口7响应 */

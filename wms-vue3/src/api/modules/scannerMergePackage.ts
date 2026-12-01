@@ -56,11 +56,12 @@ http.interceptors.response.use(
   },
 )
 
-async function getQuery<T>(url: string, params: Record<string, unknown>): Promise<T> {
+async function getQuery<T>(url: string, params: Record<string, unknown>, silent = false): Promise<T> {
   const cleaned = Object.fromEntries(
     Object.entries(params).filter(([, value]) => value !== undefined && value !== null && value !== ''),
   )
-  const res = (await http.get(url, { params: cleaned })) as unknown as ApiResponse<T>
+  const config = { params: cleaned, silent }
+  const res = (await http.get(url, config)) as unknown as ApiResponse<T>
   return res.data as T
 }
 
@@ -93,7 +94,7 @@ export async function generateMergePackages(payload: { product_id: string; merge
 }
 
 /** 仓库状态：UNOPERATED=未操作，INBOUND=已入库，OUTBOUND=已出库 */
-export type MergeWarehouseStatus = 'UNOPERATED' | 'INBOUND' | 'OUTBOUND'
+export type MergeWarehouseStatus = 'UNOPERATED' | 'INBOUND' | 'OUTBOUND' | 'CONVERTED_TO_SIMPLE'
 
 /** 条码有效性：VALID=有效，INVALID=已失效 */
 export type MergeBarcodeStatus = 'VALID' | 'INVALID'
@@ -112,8 +113,76 @@ export interface MergePackageInboundTrace {
   inbound_partner_name?: string | null
 }
 
+/** MERGE-TRACE: 固定创建身份、最近实物收发和历史来源互相独立。缺字段兼容旧服务。 */
+export interface MergePackageTraceFields {
+  source_type_desc?: string | null
+  source_no?: string | null
+  inbound_type_desc?: string | null
+  outbound_type_desc?: string | null
+  inbound_no?: string | null
+  outbound_no?: string | null
+  can_no_doc_reinbound?: boolean
+  last_operation_id?: string | null
+  last_inbound_operation_type?: string | null
+  last_outbound_operation_type?: string | null
+  history_complete?: boolean
+  history_complete_from?: string | null
+  merge_length?: number
+  merge_length_unit?: string | null
+  merge_length_text?: string | null
+  length_status?: number
+  length_not_applicable?: boolean
+  inbound_sources?: Array<{ source_system?: string; doc_key?: string; bill_id?: string; bill_no?: string | null; item_id?: string }>
+  parent_lineage?: Array<{ entity_type?: string; entity_id?: string; barcode_id?: string; barcode_code?: string }>
+}
+
+export type MergePackageEventKind = 'CREATE' | 'INBOUND' | 'OUTBOUND' | 'RETAIN' | 'DISPOSE' | 'INVALIDATE'
+
+export interface MergePackageHistoryQuery {
+  page?: number
+  page_size?: number
+  event_kind?: MergePackageEventKind
+  operation_type?: string
+  start_time?: string
+  end_time?: string
+}
+
+export interface MergePackageHistoryRecord {
+  record_id: string
+  direction: string
+  direction_desc?: string | null
+  stock_type?: string | null
+  stock_type_desc?: string | null
+  inbound_biz_item_id?: string | null
+  inbound_no?: string | null
+  biz_item_id?: string | null
+  outbound_no?: string | null
+  qty?: string | null
+  place_type?: string | null
+  place_id?: string | null
+  place_no?: string | null
+  operator_id?: string | null
+  operator_name?: string | null
+  occurred_at?: string | null
+  bindings?: Array<{ item_id: string; no?: string | null; qty?: string | null; item_no?: string | null }>
+}
+
+export interface MergePackageHistoryResponse {
+  merge_package_id: string
+  barcode_code?: string | null
+  source_type?: string | null
+  source_type_desc?: string | null
+  source_id?: string | null
+  source_no?: string | null
+  page: number
+  page_size: number
+  total: number
+  history_complete: boolean
+  list: MergePackageHistoryRecord[]
+}
+
 /** 列表/搜索单条记录（MergePackageListItem，列表与搜索共用） */
-export interface MergePackageListItem {
+export interface MergePackageListItem extends MergePackageTraceFields {
   last_inbound_time?: string | null
   merge_package_id: string
   barcode_code: string
@@ -181,6 +250,13 @@ export interface MergePackageBoundPlasticBoxInfo {
 
 /** 详情当前位置信息（MergePackageCurrentPositionInfo，未入库未绑定时为 null） */
 export interface MergePackageCurrentPositionInfo {
+  place_type?: 'POSITION' | 'DISTRIBUTION_SPOT'
+  distribution_spot_id?: string | null
+  spot_no?: string | null
+  spot_name?: string | null
+  warehouse_id?: string
+  warehouse_no?: string
+  warehouse_name?: string
   position_id: string
   position_code: string
   location_id: string
@@ -193,7 +269,7 @@ export interface MergePackageCurrentPositionInfo {
 }
 
 /** 详情响应：包含出入库追溯和位置链；打印统计由列表提供。 */
-export interface MergePackageDetailResponse {
+export interface MergePackageDetailResponse extends MergePackageTraceFields {
   biz_item_id?: string | null
   outbound_type?: string | null
   outbound_doc_id?: string | null
@@ -270,15 +346,22 @@ export function queryMergePackages(query: MergePackageListQuery = {}): Promise<M
  * current_location_keyword、current_box_keyword 四项提供任一即可，全空才 400。
  * 故此处把 keyword 放宽为可选，只填当前位置搜索框时不传 keyword。
  */
-export function searchMergePackages(keyword: string | null | undefined, query: MergePackageListQuery = {}): Promise<MergePackageListResponse> {
-  return getQuery<MergePackageListResponse>('/api/v1/tenant-wms/merge-packages/search', { keyword, ...query })
+export function searchMergePackages(keyword: string | null | undefined, query: MergePackageListQuery = {}, silent = false): Promise<MergePackageListResponse> {
+  return getQuery<MergePackageListResponse>('/api/v1/tenant-wms/merge-packages/search', { keyword, ...query }, silent)
 }
 
 /** 查看合包详情（merge_package_id 为 mpb_ 前缀） */
-export function getMergePackageDetail(mergePackageId: string): Promise<MergePackageDetailResponse> {
+export function getMergePackageDetail(mergePackageId: string, silent = false): Promise<MergePackageDetailResponse> {
   return getQuery<MergePackageDetailResponse>('/api/v1/tenant-wms/merge-packages/detail', {
     merge_package_id: mergePackageId,
-  })
+  }, silent)
+}
+
+/** 错误在历史区独立展示，不弹全局对话框。 */
+export function getMergePackageHistory(mergePackageId: string, query: MergePackageHistoryQuery = {}): Promise<MergePackageHistoryResponse> {
+  return getQuery('/api/v1/tenant-wms/merge-packages/operation-records', {
+    merge_package_id: mergePackageId, ...query,
+  }, true)
 }
 
 /* —— 展示辅助：枚举中文映射（后端已给 *_desc 的直接用，其余在前端兜底） —— */
@@ -287,14 +370,30 @@ export const MERGE_WAREHOUSE_STATUS_TEXT: Record<string, string> = {
   UNOPERATED: '未操作',
   INBOUND: '已入库',
   OUTBOUND: '已出库',
+  CONVERTED_TO_SIMPLE: '已转无条码库存',
 }
 
 export const MERGE_SOURCE_TYPE_TEXT: Record<string, string> = {
   LOCATION: '货位取货',
   PLASTIC_BOX: '塑料盒取货',
-  PRINT: '打印创建',
+  PRINT: '无单据生成',
   MERGE: '合包整合',
   SPLIT: '合包拆包',
+  PURCHASE_IN: '采购单据创建',
+  SALES_RETURN: '销退单据创建',
+  BORROW_IN: '借入单据创建',
+  LEND_RETURN: '还入单据创建',
+  OTHER_IN: '其他入库创建',
+  PROD_RETURN: '生产退料创建',
+  NP_RETURN: '非生产退料创建',
+  FG_STOCKIN: '成品缴库创建',
+  SUB_RECEIPT: '托外加工缴回创建',
+  SUB_RETURN: '托工退料创建',
+  CUTTING: '物料切割创建',
+  NATIVE_PROD_RETURN: '原生生产退料创建',
+  NATIVE_FG_STOCKIN: '原生成品缴库创建',
+  PRODUCT_REPACK: '散件合包',
+  PLATFORM_IMPORT: 'Excel库存导入',
 }
 
 /**

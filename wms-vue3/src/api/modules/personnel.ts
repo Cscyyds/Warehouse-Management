@@ -15,6 +15,7 @@ export interface UserItem {
   available_modules?: string[]
   user_id: string
   user_name: string
+  external_code?: string | null
   login_name: string
   company_id: string
   company_name: string
@@ -89,7 +90,7 @@ export interface ManagedUserUpdatePayload {
   mobile?: string
 }
 
-/** 本人修改个人基础资料入参（联系方式仅用于首次绑定；不带 external_code，由后端保留原值） */
+/** 本人修改个人基础资料入参（联系方式仅用于首次绑定；仍沿用资料修改权限） */
 export interface SelfProfileUpdatePayload {
   office_phone?: string
   target_user_id: string
@@ -193,7 +194,14 @@ export function updateManagedUser(data: ManagedUserUpdatePayload): Promise<ApiRe
 
 /** 本人修改个人基础资料（邮箱/手机号仅允许首次绑定） */
 export function updateMyProfile(data: SelfProfileUpdatePayload): Promise<ApiResponse<UserItem>> {
-  return postUserProfileUpdate(data)
+  // 本人入口只发送个人资料，不能夹带组织、岗位、角色或状态等管理字段。
+  const { target_user_id, user_name, email, mobile, office_phone } = data
+  return postUserProfileUpdate({ target_user_id, user_name, email, mobile, office_phone })
+}
+
+/** 本人员工代号专用接口：不携带用户ID，无需人事管理权限。 */
+export function updateMyExternalCode(externalCode: string): Promise<ApiResponse<{ user_id: string; external_code: string }>> {
+  return post('/api/v1/tenant-users/me/external-code/update', new URLSearchParams({ external_code: externalCode }))
 }
 
 /** @deprecated 请根据调用场景使用 updateManagedUser 或 updateMyProfile */
