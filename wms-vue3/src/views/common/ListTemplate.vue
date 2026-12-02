@@ -100,9 +100,9 @@
               </span>
             </template>
           </el-table-column>
-          <el-table-column v-if="$slots['col-actions']" label="操作" :width="actionsWidth" fixed="right" align="center" class-name="non-draggable-column">
+          <el-table-column v-if="$slots['col-actions']" label="操作" :width="Math.max(300, Number(actionsWidth) || 0)" fixed="right" align="center" class-name="non-draggable-column wms-table-actions">
             <template #default="scope">
-              <slot v-if="!initialLoading" name="col-actions" v-bind="scope" />
+              <TableRowActions><slot v-if="!initialLoading" name="col-actions" v-bind="scope" /></TableRowActions>
             </template>
           </el-table-column>
         </el-table>

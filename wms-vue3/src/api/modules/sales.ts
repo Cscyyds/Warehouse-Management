@@ -155,6 +155,7 @@ export interface SalesOrderListItemV2 {
   outbound_date?: string | null
   total_sales_amount: string
   receivable_amount: string
+  pending_receivable_amount?: string // 待收金额，仅审核通过后有效
   prepayment_ratio?: number         // 预付款比例（0-100），仅PREPAYMENT时返回实际值
   prepayment_amount?: string        // 应支付预付款金额，仅PREPAYMENT时返回实际值
   use_prepayment_amount: string
@@ -512,6 +513,7 @@ export interface SalesReturnListItem {
   return_method: SalesReturnMethod
   return_method_display?: string
   return_amount: string
+  remaining_refundable_total?: string // 待退金额，仅审核通过后有效
   audit_status: number
   warehouse_status: number
   send_by?: string

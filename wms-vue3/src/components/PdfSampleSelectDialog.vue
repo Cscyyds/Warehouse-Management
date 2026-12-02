@@ -9,8 +9,8 @@
     <el-table v-loading="loading" :data="rows" border height="360" empty-text="暂无可用于预览的单据">
       <el-table-column prop="no" label="单据编号" min-width="200" />
       <el-table-column prop="partyName" :label="kind === 'purchase' ? '供应商' : '客户'" min-width="180" />
-      <el-table-column label="操作" width="130"><template #default="{ row }">
-        <el-button link type="primary" @click="select(row)">用于预览</el-button>
+      <el-table-column class-name="wms-table-actions" label="操作" width="300"><template #default="{ row }">
+        <TableRowActions><el-button link type="primary" @click="select(row)">用于预览</el-button></TableRowActions>
       </template></el-table-column>
     </el-table>
     <el-pagination v-model:current-page="page" :page-size="20" :total="total" layout="prev, pager, next, total"

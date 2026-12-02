@@ -32,6 +32,7 @@ export interface PurchaseOrderListItem {
   rounding_amount: string
   payable_amount: string               // 应付金额（非 actual_amount）
   paid_amount?: string                 // 已付金额
+  pending_payable_amount?: string      // 待付金额，仅审核通过后有效
   use_prepayment_amount?: string
   use_gift_amount?: string
   is_audited: number                   // 0=待审核, 1=已审核, 2=反审核, 3=审核失败
@@ -580,6 +581,9 @@ export interface PurchaseReturnListItem {
   payment_method_value?: string      // 退货方式枚举标准值
   return_address: string
   return_amount: string
+  refund_prepayment_amount?: string    // 应退预存款总额
+  refund_gift_amount?: string          // 应退赠送总额
+  remaining_refundable_total?: string  // 待退金额，仅审核通过后有效
   /** 是否已被重新创建（0/1）；1 时不允许再次重置创建 */
   is_recreated?: number
   recreated_target_doc_id?: string | null

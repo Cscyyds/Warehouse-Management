@@ -1075,9 +1075,9 @@ onMounted(() => {
             <el-tag :type="statusTagType(row.status)" size="small">{{ row.status === 'PENDING' ? '待打印' : row.status === 'PRINTED' ? '已打印' : '已取消' }}</el-tag>
           </template>
         </el-table-column>
-        <el-table-column label="操作" width="244" fixed="right">
+        <el-table-column class-name="wms-table-actions" label="操作" width="300" fixed="right">
           <template #default="{ row }">
-            <div v-if="row.status === 'PENDING'" class="row-actions">
+            <TableRowActions><div v-if="row.status === 'PENDING'" class="row-actions">
               <el-button size="small" link type="primary" :loading="previewingTaskId === row.print_task_id" @click="doPreview(row)">预览</el-button>
               <el-button size="small" link type="primary" :loading="printingTaskId === row.print_task_id" :disabled="batchPrinting || !!printingTaskId" @click="printOne(row)">{{ outputMode === 'CLOUD' ? '打印 / 查询' : '打印' }}</el-button>
               <el-dropdown trigger="click" placement="bottom-end" @command="(command: string) => onRowAction(command, row)">
@@ -1095,7 +1095,7 @@ onMounted(() => {
             <div v-else-if="row.status === 'PRINTED'" class="row-actions">
               <el-button size="small" link type="primary" :loading="printingTaskId === row.print_task_id" :disabled="batchPrinting || !!printingTaskId" @click="printOne(row)">{{ outputMode === 'CLOUD' ? '重打 / 查询' : '重新打印' }}</el-button>
             </div>
-            <span v-else class="row-actions__empty">--</span>
+            <span v-else class="row-actions__empty">--</span></TableRowActions>
           </template>
         </el-table-column>
       </el-table>

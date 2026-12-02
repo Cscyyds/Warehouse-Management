@@ -1,7 +1,8 @@
 <template>
   <div class="customer-gift-usage">
+    <CustomerFinanceDetailHeader title="客户赠送概况" list-route="CustomerFinanceGift" />
     <el-card class="customer-summary">
-      <el-descriptions title="客户赠送概况" :column="4" border>
+      <el-descriptions :column="isTabletDown ? 1 : 4" border>
         <el-descriptions-item label="客户名称">{{ customerSummary?.customer_name ?? '-' }}</el-descriptions-item>
         <el-descriptions-item label="赠送余额">{{ formatAmount(customerSummary?.gift_amount) }}</el-descriptions-item>
         <el-descriptions-item label="累计已使用">{{ formatAmount(customerSummary?.cumulative_used_gift_amount) }}</el-descriptions-item>
@@ -60,10 +61,13 @@ import { ref, onMounted } from 'vue'
 import { useTableSkeleton } from '@/composables/useTableSkeleton'
 import { useCachedListPage } from '@/composables/useCachedListPage'
 import { useRoute } from 'vue-router'
+import CustomerFinanceDetailHeader from './CustomerFinanceDetailHeader.vue'
+import { useBreakpoint } from '@/composables/useBreakpoint'
 import { getGiftUsageList, type GiftUsageItem } from '@/api'
 import { formatTableDate } from '@/utils/date'
 
 const route = useRoute()
+const { isTabletDown } = useBreakpoint()
 const customerId = route.params.customerId as string
 
 const loading = ref(false)

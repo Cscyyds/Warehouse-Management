@@ -87,15 +87,15 @@
           >{{ flagText(flag) }}</el-tag>
         </template>
       </el-table-column>
-      <el-table-column label="操作" width="130" fixed="right" align="center">
+      <el-table-column class-name="wms-table-actions" label="操作" width="300" fixed="right" align="center">
         <template #default="{ row }">
-          <el-button
+          <TableRowActions><el-button
             size="small"
             type="primary"
             :loading="starting === row.folder"
             :disabled="!row.image_count || merging"
             @click="startOne(row)"
-          >开始识别</el-button>
+          >开始识别</el-button></TableRowActions>
         </template>
       </el-table-column>
     </el-table>

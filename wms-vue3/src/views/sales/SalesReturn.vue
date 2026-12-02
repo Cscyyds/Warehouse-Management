@@ -82,7 +82,22 @@
             <el-tag size="small" :type="returnMethodTag(row.return_method)">{{ row.return_method_display || returnMethodLabel(row.return_method) }}</el-tag>
           </template>
         </el-table-column>
-        <el-table-column prop="return_amount" label="退货金额" show-overflow-tooltip min-width="120" align="right" sortable="custom" />
+        <el-table-column prop="refund_total_amount" label="退款总额" show-overflow-tooltip min-width="120" align="right">
+          <template #default="{ row }">{{ salesReturnRefundTotal(row) }}</template>
+        </el-table-column>
+        <el-table-column prop="return_amount" label="应退余额" show-overflow-tooltip min-width="120" align="right" sortable="custom">
+          <template #default="{ row }">{{ formatSalesReturnRefund(row.return_amount) }}</template>
+        </el-table-column>
+        <el-table-column prop="refund_gift_amount" label="应退赠送" show-overflow-tooltip min-width="120" align="right">
+          <template #default="{ row }">{{ formatSalesReturnRefund(row.refund_gift_amount) }}</template>
+        </el-table-column>
+        <el-table-column prop="refund_prepayment_amount" label="应退预存款" show-overflow-tooltip min-width="130" align="right">
+          <template #default="{ row }">{{ formatSalesReturnRefund(row.refund_prepayment_amount) }}</template>
+        </el-table-column>
+        <el-table-column prop="remaining_refundable_total" label="待退金额" min-width="130" align="right">
+          <template #header><el-tooltip :content="PENDING_AMOUNT_HEADER_TIP" placement="top"><span>待退金额 ⓘ</span></el-tooltip></template>
+          <template #default="{ row }"><PendingDocumentAmount :value="row.remaining_refundable_total" :audit-status="row.audit_status" /></template>
+        </el-table-column>
         <el-table-column prop="return_date" label="退货日期" width="110" align="center" sortable="custom" show-overflow-tooltip>
           <template #default="{ row }"><span :class="{ 'cell-empty': !row.return_date }">{{ formatTableDate(row.return_date) || '-' }}</span></template>
         </el-table-column>
@@ -100,8 +115,9 @@
         <el-table-column prop="created_at" label="创建时间" width="200" sortable="custom"  show-overflow-tooltip>
           <template #default="{ row }" >{{ formatTableDate(row.created_at) }}</template>
         </el-table-column>
-        <el-table-column label="操作" :width="250" fixed="right" align="center">
+        <el-table-column class-name="wms-table-actions" label="操作" :width="Math.max(300, Number(280) || 0)" fixed="right" align="center">
           <template #default="{ row }">
+            <TableRowActions><div class="sales-return-actions">
             <el-button v-perm="'POST /api/v1/tenant-sales-returns/update'" link type="primary" size="small" @click="handleEdit(row)">编辑</el-button>
             <el-button v-if="row.audit_status === 0" v-perm="'POST /api/v1/tenant-sales-returns/audit'" link type="success" size="small" @click="handleAudit(row, 1)">审核</el-button>
             <el-button v-if="row.audit_status === 1" v-perm="'POST /api/v1/tenant-sales-returns/unaudit'" link type="warning" size="small" @click="handleAudit(row, 2)">反审核</el-button>
@@ -119,6 +135,7 @@
               :disabled="row.is_recreated === 1"
               @click="handleRecreate(row)"
             >{{ row.is_recreated === 1 ? '已重置' : '重置创建' }}</el-button>
+            </div></TableRowActions>
           </template>
         </el-table-column>
       </el-table>
@@ -142,13 +159,15 @@ import {
   type SalesReturnListItem
 } from '@/api'
 import ListTemplate from '@/views/common/ListTemplate.vue'
+import PendingDocumentAmount from '@/components/PendingDocumentAmount.vue'
+import { PENDING_AMOUNT_HEADER_TIP } from '@/utils/pendingDocumentAmount'
 import { useTableSkeleton } from '@/composables/useTableSkeleton'
 import { useTableSort } from '@/composables/useTableSort'
 import { useAgentPage } from '@/composables/useAgentPage'
 import type { WmsAgentActionDefinition } from '@/agent/types'
 import { formatTableDate } from '@/utils/date'
-import { global_opt_width } from '@/utils/data'
 import { normalizeSalesReturnProductStatus } from '@/utils/salesReturnProductStatus'
+import { formatSalesReturnRefund, salesReturnRefundTotal } from '@/utils/salesReturnRefund'
 import { useTradeModeStore } from '@/stores/tradeMode'
 import TradeBillList from '@/views/trade/TradeBillList.vue'
 
@@ -503,4 +522,16 @@ onMounted(() => {
 
 <style scoped>
 .cell-empty { color: var(--text-tertiary); }
+/* 独立布局操作按钮，避免单行省略号覆盖按钮且保留不可见的点击区域。 */
+.sales-return-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+}
+.sales-return-actions > :deep(.el-button) {
+  flex: 0 0 auto;
+  margin: 0;
+}
 </style>

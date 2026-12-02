@@ -1,7 +1,8 @@
 <template>
   <div class="customer-credit-usage">
+    <CustomerFinanceDetailHeader title="客户授信概况" list-route="CustomerFinanceCredit" />
     <el-card class="customer-summary">
-      <el-descriptions title="客户授信概况" :column="4" border>
+      <el-descriptions :column="isTabletDown ? 1 : 4" border>
         <el-descriptions-item label="客户名称">{{ customerSummary?.customer_name ?? '-' }}</el-descriptions-item>
         <el-descriptions-item label="授信额度上限">{{ formatAmount(customerSummary?.credit_limit) }}</el-descriptions-item>
         <el-descriptions-item label="已用额度">{{ formatAmount(customerSummary?.used_credit_amount) }}</el-descriptions-item>
@@ -60,10 +61,13 @@ import { ref, onMounted } from 'vue'
 import { useTableSkeleton } from '@/composables/useTableSkeleton'
 import { useCachedListPage } from '@/composables/useCachedListPage'
 import { useRoute } from 'vue-router'
+import CustomerFinanceDetailHeader from './CustomerFinanceDetailHeader.vue'
+import { useBreakpoint } from '@/composables/useBreakpoint'
 import { getCreditUsageList, type CreditUsageItem } from '@/api'
 import { formatTableDate } from '@/utils/date'
 
 const route = useRoute()
+const { isTabletDown } = useBreakpoint()
 const customerId = route.params.customerId as string
 
 const loading = ref(false)

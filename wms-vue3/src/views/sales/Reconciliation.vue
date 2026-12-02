@@ -75,13 +75,13 @@
         <el-table-column prop="created_at" label="创建时间" width="200"  show-overflow-tooltip>
           <template #default="{ row }">{{ formatTableDate(row.created_at) }}</template>
         </el-table-column>
-        <el-table-column label="操作" :width="opt_width" fixed="right" align="center">
+        <el-table-column class-name="wms-table-actions" label="操作" :width="Math.max(300, Number(opt_width) || 0)" fixed="right" align="center">
           <template #default="{ row }">
-            <el-button v-perm="'GET /api/v1/tenant-sales-reconciliation/detail'" link type="primary" size="small" @click="showDetail(row)">查看</el-button>
+            <TableRowActions><el-button v-perm="'GET /api/v1/tenant-sales-reconciliation/detail'" link type="primary" size="small" @click="showDetail(row)">查看</el-button>
             <el-button v-if="row.audit_status === 0" v-perm="'POST /api/v1/tenant-sales-reconciliation/audit'" link type="success" size="small" @click="audit(row, 1)">审核</el-button>
             <el-button v-if="row.audit_status === 0" v-perm="'POST /api/v1/tenant-sales-reconciliation/audit'" link type="danger" size="small" @click="audit(row, 3)">审核失败</el-button>
             <el-button v-if="row.audit_status === 1" v-perm="'POST /api/v1/tenant-sales-reconciliation/unaudit'" link type="warning" size="small" @click="audit(row, 2)">反审核</el-button>
-            <el-button v-if="row.audit_status === 2 || row.audit_status === 3" v-perm="'POST /api/v1/tenant-sales-reconciliation/audit'" link type="info" size="small" @click="audit(row, 0)">重置</el-button>
+            <el-button v-if="row.audit_status === 2 || row.audit_status === 3" v-perm="'POST /api/v1/tenant-sales-reconciliation/audit'" link type="info" size="small" @click="audit(row, 0)">重置</el-button></TableRowActions>
           </template>
         </el-table-column>
       </el-table>

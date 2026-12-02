@@ -3737,6 +3737,8 @@ const formConfigMap: Record<string, SceneConfig> = {
         has_purchase_record: String(detail.has_purchase_record ?? '1'),
         items: (detail.items ?? []).map((it: any) => ({
           ...it,
+          // 更新接口接收退货总量；详情 return_qty 是扫码后剩余待出库量。
+          return_qty: it.planned_return_qty ?? it.return_qty,
           // 无采购记录模式下后端不返回采购单号/可退余量，用可用库存占位，避免「待补冲减」误判
           remaining: it.remaining ?? it.available_stock ?? '',
         })),
@@ -3809,19 +3811,9 @@ const formConfigMap: Record<string, SceneConfig> = {
       return createPurchaseReturn(submitData, { images: files?.images, attachments: files?.attachments })
     },
     submitUpdate: async (id: string, data: Record<string, any>, files?: Record<string, File[]>) => {
-      // 编辑场景：已有明细不允许追加冲减
       const allItems: any[] = data.items || []
-      for (const row of allItems) {
-        // 无采购记录明细：后端禁止入库冲减，超量由后端库存校验拦截，此处不套用冲减规则
-        if (!String(row.purchase_order_item_id || '').trim()) continue
-        if (row.purchase_return_item_id && row.remaining !== undefined) {
-          const returnQty = Number(row.return_qty) || 0
-          const remaining = Number(row.remaining) || 0
-          if (returnQty > remaining) {
-            throw new Error('当前版本暂不支持通过编辑明细追加冲减，请删除该明细后重新新增。')
-          }
-        }
-      }
+      // 已有行由更新接口按计划总量的增量校验库存及冲减。
+      // 详情不保证返回 remaining，且它不包含本行已占用量，不能与退货总量直接比较。
       // 新增明细需校验冲减
       const newItems = allItems.filter((it: any) => !it.purchase_return_item_id)
       for (const row of newItems) {
@@ -4109,7 +4101,7 @@ const formConfigMap: Record<string, SceneConfig> = {
               { key: 'supplier_bank_account', label: '供应商银行账号', width: 170, type: 'input' },
               { key: 'supplier_bank_name', label: '供应商开户银行', width: 150, type: 'input' },
               { key: 'prepayment_amount', label: '预付金额', width: 130, type: 'input', required: true, placeholder: '>0' },
-              { key: 'gift_amount', label: '赠送金额', width: 120, type: 'input', placeholder: '0.00' },
+              { key: 'gift_amount', label: '赠送预付金额', width: 120, type: 'input', placeholder: '0.00' },
               { key: 'actual_amount', label: '实付金额', width: 120, type: 'computed', compute: (row: Record<string, any>) => (Number(row.prepayment_amount || 0) + Number(row.gift_amount || 0)).toFixed(2) },
               { key: 'remark', label: '备注', width: 160, type: 'input' }
             ]
@@ -4908,7 +4900,7 @@ const formConfigMap: Record<string, SceneConfig> = {
             columns: [
               { key: 'customer_name', label: '客户', width: 190, type: 'display' },
               { key: 'prepayment_amount', label: '预收金额', width: 130, type: 'input', required: true, placeholder: '>0' },
-              { key: 'gift_amount', label: '增送预付金额', width: 120, type: 'input', placeholder: '0.00' },
+              { key: 'gift_amount', label: '赠送预收金额', width: 120, type: 'input', placeholder: '0.00' },
               { key: 'actual_amount', label: '实收金额', width: 120, type: 'computed', compute: (row: Record<string, any>) => (Number(row.prepayment_amount || 0) + Number(row.gift_amount || 0)).toFixed(2) },
               { key: 'remark', label: '备注', width: 170, type: 'input' }
             ]

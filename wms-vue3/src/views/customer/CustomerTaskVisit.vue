@@ -69,12 +69,12 @@
             <el-tag :type="row.status === 1 ? 'success' : 'info'" size="small">{{ row.status === 1 ? '正常' : '停用' }}</el-tag>
           </template>
         </el-table-column>
-        <el-table-column label="操作" :width="global_opt_width" fixed="right" align="center">
+        <el-table-column class-name="wms-table-actions" label="操作" :width="Math.max(300, Number(global_opt_width) || 0)" fixed="right" align="center">
           <template #default="{ row }">
-            <el-button v-perm="'POST /api/v1/tenant-visit-tasks/update'" link type="primary" size="small" @click="handleEdit(row)">编辑</el-button>
+            <TableRowActions><el-button v-perm="'POST /api/v1/tenant-visit-tasks/update'" link type="primary" size="small" @click="handleEdit(row)">编辑</el-button>
             <el-button v-perm="'POST /api/v1/tenant-visit-tasks/audit'" link type="success" size="small" :disabled="row.audit_status !== 2" @click="handleAudit(row, 1)">审核</el-button>
             <el-button v-perm="'POST /api/v1/tenant-visit-tasks/audit'" link type="warning" size="small" :disabled="row.audit_status !== 2" @click="handleAudit(row, 3)">驳回</el-button>
-            <el-button v-perm="'POST /api/v1/tenant-visit-tasks/delete'" link type="danger" size="small" @click="handleDelete(row)">删除</el-button>
+            <el-button v-perm="'POST /api/v1/tenant-visit-tasks/delete'" link type="danger" size="small" @click="handleDelete(row)">删除</el-button></TableRowActions>
           </template>
         </el-table-column>
       </el-table>

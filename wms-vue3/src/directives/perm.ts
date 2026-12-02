@@ -42,8 +42,8 @@ function warnUnregistered(value: string): void {
   )
 }
 
-function apply(el: HTMLElement, value: string | undefined): void {
-  if (!value) return
+export function isActionAllowed(value: string | undefined): boolean {
+  if (!value) return true
   const store = usePermissionStore()
   let allowed: boolean
   if (isEndpointExpression(value)) {
@@ -54,7 +54,11 @@ function apply(el: HTMLElement, value: string | undefined): void {
     const candidates = resolveMenuCandidates(route.path, route.meta?.title as string | undefined)
     allowed = store.hasButtonPerm(value, candidates)
   }
-  el.style.display = allowed ? '' : 'none'
+  return allowed
+}
+
+function apply(el: HTMLElement, value: string | undefined): void {
+  el.style.display = isActionAllowed(value) ? '' : 'none'
 }
 
 export const vPerm: Directive<HTMLElement, string> = {

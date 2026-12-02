@@ -84,7 +84,10 @@
             <span v-else class="cell-empty">-</span>
           </template>
         </el-table-column>
-        <el-table-column prop="actual_payment_amount" label="实付金额" show-overflow-tooltip width="120" align="right" sortable="custom" />
+        <el-table-column prop="refund_total_amount" label="本次实付总金额" show-overflow-tooltip width="160" align="right">
+          <template #default="{ row }">{{ row.refund_total_amount ?? '-' }}</template>
+        </el-table-column>
+        <el-table-column prop="actual_payment_amount" label="实付余额" show-overflow-tooltip width="120" align="right" sortable="custom" />
         <el-table-column prop="actual_refund_prepayment" label="退回预存款金额" width="150" align="right" show-overflow-tooltip />
         <el-table-column prop="actual_refund_gift_amount" label="退回赠送金额" width="140" align="right" show-overflow-tooltip />
         <el-table-column prop="status" label="状态" width="110" align="center">
@@ -92,10 +95,10 @@
             <el-tag :type="statusTagType(row.status)" size="small">{{ statusLabel(row.status) }}</el-tag>
           </template>
         </el-table-column>
-        <el-table-column label="操作" :width="global_opt_width" fixed="right" align="center">
+        <el-table-column class-name="wms-table-actions" label="操作" :width="Math.max(300, Number(global_opt_width) || 0)" fixed="right" align="center">
           <template #default="{ row }">
-            <el-button v-perm="'POST /api/v1/tenant-finance/other-payments/update'" link type="primary" size="small" :disabled="row.status === 2" @click="handleEdit(row)">编辑</el-button>
-            <el-button v-perm="'POST /api/v1/tenant-finance/other-payments/void'" link type="warning" size="small" :disabled="row.status === 2" @click="handleVoid(row)">作废</el-button>
+            <TableRowActions><el-button v-perm="'POST /api/v1/tenant-finance/other-payments/update'" link type="primary" size="small" :disabled="row.status === 2" @click="handleEdit(row)">编辑</el-button>
+            <el-button v-perm="'POST /api/v1/tenant-finance/other-payments/void'" link type="warning" size="small" :disabled="row.status === 2" @click="handleVoid(row)">作废</el-button></TableRowActions>
           </template>
         </el-table-column>
       </el-table>

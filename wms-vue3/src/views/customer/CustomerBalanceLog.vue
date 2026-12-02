@@ -1,7 +1,8 @@
 <template>
   <div class="customer-balance-log">
+    <CustomerFinanceDetailHeader title="客户余额概况" list-route="CustomerFinanceBalance" />
     <el-card class="customer-summary">
-      <el-descriptions title="客户余额概况" :column="3" border>
+      <el-descriptions :column="isTabletDown ? 1 : 3" border>
         <el-descriptions-item label="客户名称">{{ customerName }}</el-descriptions-item>
         <el-descriptions-item label="当前余额">{{ Number(currentBalance).toLocaleString() }}</el-descriptions-item>
         <el-descriptions-item label="租户">{{ tenantInfo }}</el-descriptions-item>
@@ -116,10 +117,13 @@ import { onSearchEnter } from '@/utils/searchEnter'
 import { ref, reactive, onMounted } from 'vue'
 import { useCachedListPage } from '@/composables/useCachedListPage'
 import { useRoute } from 'vue-router'
+import CustomerFinanceDetailHeader from './CustomerFinanceDetailHeader.vue'
+import { useBreakpoint } from '@/composables/useBreakpoint'
 import { getBalanceLogs, searchBalanceLogs, type DailyGroup } from '@/api'
 import { formatTableDate } from '@/utils/date'
 
 const route = useRoute()
+const { isTabletDown } = useBreakpoint()
 const customerId = route.params.customerId as string
 
 const loading = ref(false)

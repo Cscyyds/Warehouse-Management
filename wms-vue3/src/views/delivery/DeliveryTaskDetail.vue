@@ -78,13 +78,13 @@
           </template>
         </el-table-column>
         <el-table-column prop="loaded_by_name" label="确认人" width="90" />
-        <el-table-column label="操作" width="240" fixed="right"><template #default="{ row }"><span>
+        <el-table-column class-name="wms-table-actions" label="操作" width="300" fixed="right"><template #default="{ row }"><TableRowActions><span>
           <el-button v-if="canAction('CONFIRM_LOAD') && (task.status === 'LOADING' && row.load_status !== 'CONFIRMED')" link type="primary" :disabled="writesBlocked" @click="run('CONFIRM_LOAD', row)">确认装车</el-button>
           <el-button v-if="canAction('UNCONFIRM_LOAD') && (canManageDetails && row.load_status === 'CONFIRMED')" link type="warning" :disabled="writesBlocked" @click="run('UNCONFIRM_LOAD', row)">撤销确认</el-button>
           <el-button v-if="canAction('REFRESH_SOURCE') && (canManageDetails && row.load_status !== 'CONFIRMED')" link type="primary" :disabled="writesBlocked" @click="run('REFRESH_SOURCE', row)">刷新出库信息</el-button>
           <el-button v-if="canAction('DETACH_ORDER') && (canManageDetails && row.load_status !== 'CONFIRMED')" link type="danger" :disabled="writesBlocked" @click="run('DETACH_ORDER', row)">移出</el-button>
           <el-button v-if="canAction('SET_WAYBILL') && (['WAIT_LOAD', 'LOADING', 'WAIT_DEPARTURE'].includes(task.status) && task.carrier_type === 'LOGISTICS_COMPANY')" link type="primary" :disabled="writesBlocked" @click="run('SET_WAYBILL', row)">填写运单号</el-button>
-        </span></template></el-table-column>
+        </span></TableRowActions></template></el-table-column>
       </el-table>
     </el-card>
     <el-card shadow="never" class="detail-card route-card">
@@ -234,7 +234,7 @@
       </div>
     </el-dialog>
 
-    <el-card shadow="never" class="detail-card"><template #header>操作记录</template><el-table :data="operations" size="small" border empty-text="暂无操作记录"><el-table-column prop="created_at" label="时间" width="190" /><el-table-column label="操作" width="140"><template #default="{ row }">{{ actionLabel(row.action) }}</template></el-table-column><el-table-column prop="operator_name" label="操作人" width="120" /><el-table-column prop="remark" label="说明" min-width="200" show-overflow-tooltip /></el-table></el-card>
+    <el-card shadow="never" class="detail-card"><template #header>操作记录</template><el-table :data="operations" size="small" border empty-text="暂无操作记录"><el-table-column prop="created_at" label="时间" width="190" /><el-table-column class-name="wms-table-actions" label="操作" width="300"><template #default="{ row }"><TableRowActions>{{ actionLabel(row.action) }}</TableRowActions></template></el-table-column><el-table-column prop="operator_name" label="操作人" width="120" /><el-table-column prop="remark" label="说明" min-width="200" show-overflow-tooltip /></el-table></el-card>
     </template>
     <DeliveryOrderPicker v-model="pickerVisible" :task-id="pageTaskId" :excluded-ids="loadDetails.map(row => row.sales_order_id || '')" @confirm="attachOrders" />
     <el-dialog v-model="editDialogVisible" title="编辑配送任务" width="760px" :close-on-click-modal="false" destroy-on-close><el-form label-width="130px"><DeliveryTaskFields v-if="editDialogVisible" v-model="editForm" /></el-form><template #footer><el-button type="primary" :loading="busy" @click="saveEdit">保存</el-button><el-button @click="editDialogVisible = false">关闭</el-button></template></el-dialog>

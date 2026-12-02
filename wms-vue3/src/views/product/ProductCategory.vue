@@ -67,9 +67,9 @@
             <el-tag :type="row.status === 1 ? 'success' : 'info'" size="small">{{ row.status === 1 ? '启用' : '禁用' }}</el-tag>
           </template>
         </el-table-column>
-        <el-table-column label="操作" :width="global_opt_width" fixed="right" align="center">
+        <el-table-column class-name="wms-table-actions" label="操作" :width="Math.max(300, Number(global_opt_width) || 0)" fixed="right" align="center">
           <template #default="{ row }">
-            <div class="row-actions">
+            <TableRowActions><div class="row-actions">
               <el-tooltip content="新增子类" placement="top">
                 <el-button v-perm="'POST /api/v1/tenant-product-categories/create'" link type="primary" size="small" @click="handleAddChild(row)"><el-icon><FolderAdd /></el-icon></el-button>
               </el-tooltip>
@@ -79,7 +79,7 @@
               <el-tooltip content="删除" placement="top">
                 <el-button v-perm="'POST /api/v1/tenant-product-categories/delete'" link type="danger" size="small" @click="handleDelete(row)"><el-icon><Delete /></el-icon></el-button>
               </el-tooltip>
-            </div>
+            </div></TableRowActions>
           </template>
         </el-table-column>
       </el-table>

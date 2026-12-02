@@ -141,9 +141,9 @@
             <el-input-number v-model="row.qty" :min="0.0001" :precision="4" size="small" style="width:100%" />
           </template>
         </el-table-column>
-        <el-table-column label="操作" width="100" fixed="right">
+        <el-table-column class-name="wms-table-actions" label="操作" width="300" fixed="right">
           <template #default="{ $index }">
-            <el-button link type="danger" @click="removeItem($index)">删除</el-button>
+            <TableRowActions><el-button link type="danger" @click="removeItem($index)">删除</el-button></TableRowActions>
           </template>
         </el-table-column>
       </el-table>

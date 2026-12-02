@@ -29,10 +29,10 @@
         <el-table-column prop="isUrgent" label="加急" width="60" align="center" sortable="custom">
           <template #default="{ row }"><el-tag :type="row.isUrgent ? 'danger' : 'info'" size="small">{{ row.isUrgent ? '是' : '否' }}</el-tag></template>
         </el-table-column>
-        <el-table-column label="操作" :width="global_opt_width" fixed="right" align="center">
+        <el-table-column class-name="wms-table-actions" label="操作" :width="Math.max(300, Number(global_opt_width) || 0)" fixed="right" align="center">
           <template #default="{ row }">
-            <el-button link type="danger" size="small" v-if="!row.isUrgent" @click="handleMarkUrgent(row)">标记加急</el-button>
-            <el-button link type="success" size="small" v-if="row.isUrgent" @click="handleCancelUrgent(row)">取消加急</el-button>
+            <TableRowActions><el-button link type="danger" size="small" v-if="!row.isUrgent" @click="handleMarkUrgent(row)">标记加急</el-button>
+            <el-button link type="success" size="small" v-if="row.isUrgent" @click="handleCancelUrgent(row)">取消加急</el-button></TableRowActions>
           </template>
         </el-table-column>
       </el-table>

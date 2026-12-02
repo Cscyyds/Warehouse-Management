@@ -22,7 +22,7 @@
       </el-form>
     </template>
     <template #table>
-      <el-table border :data="initialLoading ? skeletonRows : tableData" :class="{ 'table-skeleton': initialLoading }" stripe size="small" style="width:100%" row-class-name="table-row" highlight-current-row show-summary :summary-method="getSummaries" @sort-change="handleSortChange" @row-click="handleRowClick">
+      <el-table border :data="initialLoading ? skeletonRows : tableData" :class="{ 'table-skeleton': initialLoading }" stripe :size="isCompact ? 'small' : 'default'" table-layout="auto" style="width:100%" row-class-name="table-row" highlight-current-row show-summary :summary-method="getSummaries" @sort-change="handleSortChange">
         <el-table-column type="index" :index="(idx: number) => (pagination.page - 1) * pagination.pageSize + idx + 1" label="" width="55" align="center" />
         <el-table-column prop="customer_name" label="客户名称" min-width="120" show-overflow-tooltip sortable="custom" />
         <!-- prepayment/cumulative_* 为虚拟计算字段，后端白名单不支持排序，仅展示 -->
@@ -34,6 +34,11 @@
         </el-table-column>
         <el-table-column prop="cumulative_added_prepayment_amount" label="累计已新增" width="130" align="right">
           <template #default="{ row }">{{ row.cumulative_added_prepayment_amount?.toLocaleString() ?? '-' }}</template>
+        </el-table-column>
+        <el-table-column class-name="wms-table-actions" label="操作" width="300" fixed="right" align="center">
+          <template #default="{ row }">
+            <TableRowActions><el-button v-if="!initialLoading" v-perm="'GET /api/v1/tenant-customers/prepayment-usage/list'" link type="primary" @click.stop="handleRowClick(row)">详情</el-button></TableRowActions>
+          </template>
         </el-table-column>
       </el-table>
     </template>
@@ -49,6 +54,9 @@ import ListTemplate from '@/views/common/ListTemplate.vue'
 import { useTableSkeleton } from '@/composables/useTableSkeleton'
 import { useTableSort } from '@/composables/useTableSort'
 import { createAmountSummary } from '@/composables/useTableSummary'
+import { useBreakpoint } from '@/composables/useBreakpoint'
+
+const { isCompact } = useBreakpoint()
 
 const tableData = ref<PrepaymentSummaryItem[]>([])
 const getSummaries = createAmountSummary(['prepayment_amount', 'cumulative_used_prepayment_amount', 'cumulative_added_prepayment_amount'])
@@ -98,6 +106,7 @@ async function loadData() {
 }
 
 function handleRowClick(row: { customer_id: string }) {
+  if (!row.customer_id) return
   router.push(`/customer/finance/prepay/${row.customer_id}`)
 }
 
@@ -125,13 +134,4 @@ onMounted(() => { loadData() })
   color: var(--el-text-color-primary);
 }
 
-:deep(.el-table__footer-wrapper tbody td:last-child) {
-  background: color-mix(in srgb, var(--el-color-warning-light-8) 70%, transparent);
-}
-
-:deep(.el-table__footer-wrapper tbody td:last-child .cell) {
-  color: var(--el-color-warning-dark-2);
-  font-size: 16px;
-  font-weight: 700;
-}
 </style>

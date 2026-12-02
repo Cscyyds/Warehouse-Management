@@ -28,10 +28,10 @@
             <el-table-column prop="remark" label="备注" min-width="120" show-overflow-tooltip>
               <template #default="{ row }">{{ row.remark || '-' }}</template>
             </el-table-column>
-            <el-table-column label="操作" :width="global_opt_width" fixed="right" align="center">
+            <el-table-column class-name="wms-table-actions" label="操作" :width="Math.max(300, Number(global_opt_width) || 0)" fixed="right" align="center">
               <template #default="{ row }">
-                <el-button v-perm="'POST /api/v1/tenant-finance/monthly-receipt-orders/items/update'" link type="primary" size="small" @click="handleEditItem(row)">编辑</el-button>
-                <el-button v-perm="'POST /api/v1/tenant-finance/monthly-receipt-orders/items/delete'" link type="danger" size="small" @click="handleDeleteItem(row)">删除</el-button>
+                <TableRowActions><el-button v-perm="'POST /api/v1/tenant-finance/monthly-receipt-orders/items/update'" link type="primary" size="small" @click="handleEditItem(row)">编辑</el-button>
+                <el-button v-perm="'POST /api/v1/tenant-finance/monthly-receipt-orders/items/delete'" link type="danger" size="small" @click="handleDeleteItem(row)">删除</el-button></TableRowActions>
               </template>
             </el-table-column>
           </el-table>
@@ -50,10 +50,10 @@
             <el-table-column prop="remark" label="备注" min-width="120" show-overflow-tooltip>
               <template #default="{ row }">{{ row.remark || '-' }}</template>
             </el-table-column>
-            <el-table-column label="操作" :width="global_opt_width" fixed="right" align="center">
+            <el-table-column class-name="wms-table-actions" label="操作" :width="Math.max(300, Number(global_opt_width) || 0)" fixed="right" align="center">
               <template #default="{ row }">
-                <el-button v-perm="'POST /api/v1/tenant-finance/monthly-receipt-orders/return-items/update'" link type="primary" size="small" @click="handleEditReturn(row)">编辑</el-button>
-                <el-button v-perm="'POST /api/v1/tenant-finance/monthly-receipt-orders/return-items/delete'" link type="danger" size="small" @click="handleDeleteReturn(row)">删除</el-button>
+                <TableRowActions><el-button v-perm="'POST /api/v1/tenant-finance/monthly-receipt-orders/return-items/update'" link type="primary" size="small" @click="handleEditReturn(row)">编辑</el-button>
+                <el-button v-perm="'POST /api/v1/tenant-finance/monthly-receipt-orders/return-items/delete'" link type="danger" size="small" @click="handleDeleteReturn(row)">删除</el-button></TableRowActions>
               </template>
             </el-table-column>
           </el-table>

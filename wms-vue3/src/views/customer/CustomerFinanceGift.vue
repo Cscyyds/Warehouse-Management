@@ -25,7 +25,7 @@
       </el-form>
     </template>
     <template #table>
-      <el-table border :data="initialLoading ? skeletonRows : tableData" :class="{ 'table-skeleton': initialLoading }" stripe size="small" style="width:100%" row-class-name="table-row" highlight-current-row show-summary :summary-method="getSummaries" @sort-change="handleSortChange" @row-click="handleRowClick">
+      <el-table border :data="initialLoading ? skeletonRows : tableData" :class="{ 'table-skeleton': initialLoading }" stripe :size="isCompact ? 'small' : 'default'" table-layout="auto" style="width:100%" row-class-name="table-row" highlight-current-row show-summary :summary-method="getSummaries" @sort-change="handleSortChange">
         <el-table-column type="index" :index="(idx: number) => (pagination.page - 1) * pagination.pageSize + idx + 1" label="" width="55" align="center" />
         <el-table-column prop="customer_name" label="客户名称" min-width="120" show-overflow-tooltip sortable="custom" />
         <el-table-column prop="gift_amount" label="赠送余额" width="130" align="right" sortable="custom">
@@ -43,6 +43,11 @@
         <el-table-column prop="cumulative_added_gift_amount" label="累计新增" width="130" align="right">
           <template #default="{ row }">{{ row.cumulative_added_gift_amount?.toLocaleString() ?? '-' }}</template>
         </el-table-column>
+        <el-table-column class-name="wms-table-actions" label="操作" width="300" align="center" fixed="right">
+          <template #default="{ row }">
+            <TableRowActions><el-button v-if="!initialLoading" v-perm="'GET /api/v1/tenant-customers/gift-usage/list'" type="primary" link @click.stop="handleRowClick(row)">详情</el-button></TableRowActions>
+          </template>
+        </el-table-column>
       </el-table>
     </template>
   </ListTemplate>
@@ -58,6 +63,9 @@ import ListTemplate from '@/views/common/ListTemplate.vue'
 import { useTableSkeleton } from '@/composables/useTableSkeleton'
 import { createAmountSummary } from '@/composables/useTableSummary'
 import { useTableSort } from '@/composables/useTableSort'
+import { useBreakpoint } from '@/composables/useBreakpoint'
+
+const { isCompact } = useBreakpoint()
 
 const router = useRouter()
 const tableData = ref<GiftSummaryItem[]>([])
@@ -107,6 +115,7 @@ async function loadData() {
 }
 
 function handleRowClick(row: { customer_id: string }) {
+  if (!row.customer_id) return
   router.push(`/customer/finance/gift/${row.customer_id}`)
 }
 
@@ -135,13 +144,4 @@ onMounted(() => { loadData() })
   color: var(--el-text-color-primary);
 }
 
-:deep(.el-table__footer-wrapper tbody td:last-child) {
-  background: color-mix(in srgb, var(--el-color-warning-light-8) 70%, transparent);
-}
-
-:deep(.el-table__footer-wrapper tbody td:last-child .cell) {
-  color: var(--el-color-warning-dark-2);
-  font-size: 16px;
-  font-weight: 700;
-}
 </style>

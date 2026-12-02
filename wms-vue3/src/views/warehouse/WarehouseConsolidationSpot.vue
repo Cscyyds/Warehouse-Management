@@ -76,11 +76,11 @@
         <el-table-column prop="created_at" label="创建时间" width="170" sortable="custom" show-overflow-tooltip>
           <template #default="{ row }">{{ formatTableDate(row.created_at) }}</template>
         </el-table-column>
-        <el-table-column label="操作" :width="280" fixed="right" align="center">
+        <el-table-column class-name="wms-table-actions" label="操作" :width="Math.max(300, Number(280) || 0)" fixed="right" align="center">
           <template #default="{ row }">
-            <el-button v-if="isPrintableSpot(row)" v-perm="'POST /api/v1/tenant-wms/distribution-spots/print'" link type="success" size="small" @click="handlePrintSpots([row])">打印</el-button>
+            <TableRowActions><el-button v-if="isPrintableSpot(row)" v-perm="'POST /api/v1/tenant-wms/distribution-spots/print'" link type="success" size="small" @click="handlePrintSpots([row])">打印</el-button>
             <el-button v-perm="'POST /api/v1/tenant-distribution-spots/update'" link type="primary" size="small" @click="handleEdit(row)">编辑</el-button>
-            <el-button v-perm="'POST /api/v1/tenant-distribution-spots/delete'" link type="danger" size="small" @click="handleDelete(row)">删除</el-button>
+            <el-button v-perm="'POST /api/v1/tenant-distribution-spots/delete'" link type="danger" size="small" @click="handleDelete(row)">删除</el-button></TableRowActions>
           </template>
         </el-table-column>
       </el-table>

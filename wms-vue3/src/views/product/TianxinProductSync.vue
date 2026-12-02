@@ -97,15 +97,15 @@
             </el-table-column>
             <el-table-column prop="last_failed_at" label="最近失败时间" width="160" />
             <el-table-column prop="last_synced_at" label="最近成功时间" width="160" />
-            <el-table-column label="操作" width="90" fixed="right">
+            <el-table-column class-name="wms-table-actions" label="操作" width="300" fixed="right">
               <template #default="{ row }">
-                <el-button
+                <TableRowActions><el-button
                   v-perm="'GET /api/v1/tenant-products/sync-failures/detail'"
                   link
                   type="primary"
                   size="small"
                   @click="openFailureDetail(row)"
-                >详情</el-button>
+                >详情</el-button></TableRowActions>
               </template>
             </el-table-column>
             <template #empty>暂无同步失败记录 —— 修复成功的品号会自动从这里清除</template>
@@ -193,15 +193,15 @@
               </template>
             </el-table-column>
             <el-table-column prop="last_synced_at" label="最近同步时间" width="160" />
-            <el-table-column label="操作" width="90" fixed="right">
+            <el-table-column class-name="wms-table-actions" label="操作" width="300" fixed="right">
               <template #default="{ row }">
-                <el-button
+                <TableRowActions><el-button
                   v-perm="'GET /api/v1/tenant-products/tianxin-imports/detail'"
                   link
                   type="primary"
                   size="small"
                   @click="openImportDetail(row)"
-                >详情</el-button>
+                >详情</el-button></TableRowActions>
               </template>
             </el-table-column>
             <template #empty>暂无导入记录</template>

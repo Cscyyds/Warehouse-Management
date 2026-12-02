@@ -12,7 +12,7 @@
     @add="handleAdd"
     :show-export="true"
     :export-columns="exportColumns"
-    :export-data="tableData"
+    :export-data="exportData"
     export-file-name="销售订单"
   >
     <template #search>
@@ -92,6 +92,10 @@
           <template #default="{ row }"><span :class="{ 'cell-empty': row.rounding_amount === '0.00' }">{{ row.rounding_amount === '0.00' ? '-' : row.rounding_amount }}</span></template>
         </el-table-column>
         <el-table-column prop="receivable_amount" label="应收金额" show-overflow-tooltip width="100" align="right" sortable="custom" />
+        <el-table-column prop="pending_receivable_amount" label="待收金额" width="130" align="right">
+          <template #header><el-tooltip :content="PENDING_AMOUNT_HEADER_TIP" placement="top"><span>待收金额 ⓘ</span></el-tooltip></template>
+          <template #default="{ row }"><PendingDocumentAmount :value="row.pending_receivable_amount" :audit-status="row.audit_status" /></template>
+        </el-table-column>
         <el-table-column prop="outbound_date" label="出库日期" width="110" align="center" sortable="custom" show-overflow-tooltip>
           <template #default="{ row }"><span :class="{ 'cell-empty': !row.outbound_date }">{{ row.outbound_date || '-' }}</span></template>
         </el-table-column>
@@ -109,9 +113,9 @@
         <el-table-column prop="created_at" label="创建时间" width="170" sortable="custom" show-overflow-tooltip>
           <template #default="{ row }">{{ formatTableDate(row.created_at) }}</template>
         </el-table-column>
-        <el-table-column label="操作" :width="300" fixed="right" align="center">
+        <el-table-column class-name="wms-table-actions" label="操作" :width="Math.max(300, Number(300) || 0)" fixed="right" align="center">
           <template #default="{ row }">
-            <div class="sales-order-actions">
+            <TableRowActions><div class="sales-order-actions">
             <el-button v-perm="'GET /api/v1/tenant-sales-orders/detail'" link type="primary" size="small" @click="handleView(row)">查看</el-button>
             <el-button v-perm="'POST /api/v1/tenant-sales-orders/update'" link type="primary" size="small" @click="handleEdit(row)">编辑</el-button>
             <el-button v-perm="'GET /api/v1/tenant-sales-orders/print/pdf'" :loading="printingId === row.sales_order_id" link type="primary" size="small" @click="handlePrintPdf(row)">打印</el-button>
@@ -128,7 +132,7 @@
                 </el-dropdown-menu>
               </template>
             </el-dropdown>
-            </div>
+            </div></TableRowActions>
           </template>
         </el-table-column>
       </el-table>
@@ -199,6 +203,8 @@ import {
   type SalesOrderListItemV2, type SalesAuditStatus, type SalesAuditPreview,
 } from '@/api'
 import ListTemplate from '@/views/common/ListTemplate.vue'
+import PendingDocumentAmount from '@/components/PendingDocumentAmount.vue'
+import { formatPendingDocumentAmount, PENDING_AMOUNT_HEADER_TIP } from '@/utils/pendingDocumentAmount'
 import { useTableSkeleton } from '@/composables/useTableSkeleton'
 import BatchImportDialog from '@/views/common/BatchImportDialog.vue'
 import AuditPreviewDialog from '@/views/purchase/AuditPreviewDialog.vue'
@@ -252,10 +258,16 @@ const exportColumns = [
   { key: 'sales_order_no', label: '单据编号' }, { key: 'bill_type', label: '单据类型' },
   { key: 'settlement_method', label: '结算方式' }, { key: 'customer_name', label: '客户名称' },
   { key: 'total_sales_amount', label: '销售金额' }, { key: 'receivable_amount', label: '应收金额' },
+  { key: 'pending_receivable_amount', label: '待收金额' },
   { key: 'outbound_date', label: '出库日期' }, { key: 'created_at', label: '创建时间' },
 ]
 
 // 仓库退回
+const exportData = computed(() => tableData.value.map(row => ({
+  ...row,
+  pending_receivable_amount: formatPendingDocumentAmount(row.pending_receivable_amount, row.audit_status),
+})))
+
 const returnDialogVisible = ref(false)
 const returnRemark = ref('')
 const pendingReturnId = ref('')

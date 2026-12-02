@@ -49,10 +49,6 @@
           </el-table-column>
           <el-table-column prop="supplier_name" label="供应商" min-width="140" show-overflow-tooltip />
           <el-table-column prop="return_amount" label="退货金额" width="110" align="right" show-overflow-tooltip />
-          <!-- refundable 口径额外返回剩余可退余额，供判断本次可退多少 -->
-          <el-table-column v-if="isRefundable" prop="remaining_refundable_balance" label="剩余可退余额" width="120" align="right" show-overflow-tooltip>
-            <template #default="{ row }">{{ row.remaining_refundable_balance ?? '-' }}</template>
-          </el-table-column>
           <el-table-column v-if="isRefundable" prop="remaining_refundable_total" label="总待退金额" width="120" align="right" show-overflow-tooltip>
             <template #default="{ row }">{{ row.remaining_refundable_total ?? '-' }}</template>
           </el-table-column>

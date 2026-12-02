@@ -6,13 +6,13 @@
       <el-table-column label="阶段" width="150"><template #default="{ row }">{{ phases[row.phase] || row.phase }}</template></el-table-column>
       <el-table-column label="状态" width="100"><template #default="{ row }">{{ statuses[row.status] || row.status }}</template></el-table-column>
       <el-table-column prop="last_error_message" label="处理说明" />
-      <el-table-column label="操作" width="190"><template #default="{ row }">
-        <el-button v-if="['FAILED', 'RETRY'].includes(row.status) && !['APPROVE_INFLIGHT','SOURCE_CHANGED','MANUAL_INFLIGHT'].includes(row.phase)"
+      <el-table-column class-name="wms-table-actions" label="操作" width="300"><template #default="{ row }">
+        <TableRowActions><el-button v-if="['FAILED', 'RETRY'].includes(row.status) && !['APPROVE_INFLIGHT','SOURCE_CHANGED','MANUAL_INFLIGHT'].includes(row.phase)"
           v-perm="`POST /api/v1/tenant-${domain}/erp-operations/retry`" link :disabled="busy" @click="retry(row.task_id)">重试</el-button>
         <template v-if="['FAILED','NEEDS_REVIEW','SUPERSEDED','RUNNING'].includes(row.status) && ['APPROVE_INFLIGHT','SOURCE_CHANGED','MANUAL_INFLIGHT'].includes(row.phase)">
           <el-button v-perm="`POST /api/v1/tenant-${domain}/erp-operations/resolve`" link :disabled="busy" @click="resolve(row, true)">{{ row.phase === 'MANUAL_INFLIGHT' ? 'ERP实际已上锁' : row.action === 'LOCK' ? '确认ERP已上锁' : '已核实审核成功' }}</el-button>
           <el-button v-perm="`POST /api/v1/tenant-${domain}/erp-operations/resolve`" link :disabled="busy" @click="resolve(row, false)">{{ row.phase === 'MANUAL_INFLIGHT' ? 'ERP实际已解锁' : row.action === 'LOCK' ? '核对后重新上锁' : '核对未审后接续' }}</el-button>
-        </template>
+        </template></TableRowActions>
       </template></el-table-column>
     </el-table>
   </el-card>

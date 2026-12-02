@@ -55,9 +55,9 @@
             <el-tag :type="row.status === 1 ? 'success' : 'info'" size="small">{{ row.status === 1 ? '启用' : '停用' }}</el-tag>
           </template>
         </el-table-column>
-        <el-table-column label="操作" :width="global_opt_width" fixed="right" align="center">
+        <el-table-column class-name="wms-table-actions" label="操作" :width="Math.max(300, Number(global_opt_width) || 0)" fixed="right" align="center">
           <template #default="{ row }">
-            <!--
+            <TableRowActions><!--
               本页写操作全部限定「本人这一行」（登录响应的 operator_id 即 sys_user.user_id）：
                 - 编辑 / 启停：仅本人可点；其他管理员行置灰（后端另有「普通管理员不得改高级管理员」
                   「高级管理员之间不可互改」兜底）
@@ -87,7 +87,7 @@
                   </el-dropdown-menu>
                 </template>
               </el-dropdown>
-            </el-tooltip>
+            </el-tooltip></TableRowActions>
           </template>
         </el-table-column>
       </el-table>

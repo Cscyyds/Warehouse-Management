@@ -59,8 +59,33 @@
         </el-dropdown>
       </div>
     </el-header>
-    <el-container class="body-container">
-      <el-aside :width="sidebarCollapsed ? '0px' : '230px'" :class="['aside', { 'aside-collapsed': sidebarCollapsed }]">
+    <el-container class="body-container" @pointerdown="onSidebarOutsidePointerDown">
+      <div
+        v-if="sidebarAuto && sidebarCollapsed"
+        class="sidebar-edge-trigger"
+        data-sidebar-control
+        aria-hidden="true"
+        @pointerenter="onSidebarTriggerPointerEnter"
+        @pointerleave="onSidebarPointerLeave"
+      />
+      <div
+        :class="['sidebar-shell', { 'sidebar-shell-auto': sidebarAuto, 'sidebar-shell-collapsed': sidebarCollapsed }]"
+        :style="{ width: sidebarAuto || !sidebarCollapsed ? '230px' : '0px' }"
+        data-sidebar-control
+        @pointerenter="onSidebarPointerEnter"
+        @pointerleave="onSidebarPointerLeave"
+        @pointerdown="onSidebarPointerDown"
+        @focusin="onSidebarFocusIn"
+        @focusout="onSidebarFocusOut"
+        @keydown.esc="handleSidebarEscape"
+      >
+      <el-aside
+        id="wms-sidebar"
+        width="230px"
+        :class="['aside', { 'aside-collapsed': sidebarCollapsed, 'aside-auto': sidebarAuto }]"
+        :aria-hidden="sidebarCollapsed"
+        :inert="sidebarCollapsed ? true : undefined"
+      >
         <div class="user-card">
           <el-avatar :size="48" :src="userStore.avatarUrl || undefined" :icon="userStore.avatarUrl ? undefined : UserFilled" />
           <div class="user-info">
@@ -90,16 +115,55 @@
             </el-menu-item>
           </template>
         </el-menu>
-        <!-- 侧边栏底部收起按钮（展开时显示，带文字） -->
         <div class="sidebar-footer">
-          <button class="sidebar-collapse-text-btn" @click="toggleSidebar">
+          <button type="button" class="sidebar-collapse-text-btn" aria-controls="wms-sidebar" :aria-expanded="!sidebarCollapsed" @click="toggleSidebar">
             <el-icon><DArrowLeft /></el-icon>
-            <span>收起</span>
+            <span>{{ sidebarAuto ? '自动隐藏' : '收起' }}</span>
           </button>
+          <el-popover
+            v-model:visible="sidebarSettingsOpen"
+            trigger="click"
+            placement="top-end"
+            :width="214"
+            :offset="8"
+            :teleported="false"
+            :show-arrow="false"
+            popper-class="sidebar-settings-popover"
+          >
+            <template #reference>
+              <button type="button" class="sidebar-settings-btn" aria-label="导航设置" title="导航设置" :aria-expanded="sidebarSettingsOpen">
+                <el-icon><Setting /></el-icon>
+              </button>
+            </template>
+            <div class="sidebar-mode-menu" role="group" aria-label="侧边栏模式">
+              <div class="sidebar-mode-title">导航栏模式</div>
+              <button type="button" :aria-pressed="!sidebarAuto" @click="selectSidebarMode('manual')">
+                <span><strong>手动收起</strong><small>点击按钮展开或收起</small></span>
+                <el-icon v-if="!sidebarAuto"><Check /></el-icon>
+              </button>
+              <button type="button" :aria-pressed="sidebarAuto" @click="selectSidebarMode('auto')">
+                <span><strong>自动隐藏</strong><small>移到左边缘展开，移出后隐藏</small></span>
+                <el-icon v-if="sidebarAuto"><Check /></el-icon>
+              </button>
+            </div>
+          </el-popover>
         </div>
       </el-aside>
+      </div>
       <!-- 折叠后浮动展开按钮 -->
-      <button v-show="sidebarCollapsed" class="sidebar-collapse-float" @click="toggleSidebar">
+      <button
+        v-show="sidebarCollapsed"
+        ref="sidebarTrigger"
+        type="button"
+        class="sidebar-collapse-float"
+        data-sidebar-control
+        aria-label="展开导航栏"
+        aria-controls="wms-sidebar"
+        :aria-expanded="!sidebarCollapsed"
+        @click="handleSidebarTriggerClick"
+        @pointerenter="onSidebarTriggerPointerEnter"
+        @pointerleave="onSidebarPointerLeave"
+      >
         <el-icon><DArrowRight /></el-icon>
         <span>导航栏</span>
       </button>
@@ -187,9 +251,10 @@ import { useBorrowModeStore } from '@/stores/borrowMode'
 import { isPageVisible } from '@/config/pagePermissionMap'
 import { TRADE_SHARED_PAGES } from '@/config/tradeDocConfig'
 import { NATIVE_BILL_PAGES, nativeBillPath } from '@/config/productionNativeDocConfig'
-import { FullScreen, Bell, ArrowDown, Close, UserFilled, Sunny, Moon, DArrowLeft, DArrowRight } from '@element-plus/icons-vue'
+import { FullScreen, Bell, ArrowDown, Close, UserFilled, Sunny, Moon, DArrowLeft, DArrowRight, Setting, Check } from '@element-plus/icons-vue'
 import { useThemeStore } from '@/stores/theme'
 import { useBreakpoint } from '@/composables/useBreakpoint'
+import { useSidebarVisibility } from '@/composables/useSidebarVisibility'
 import { useSimpleModeStatus } from '@/composables/useSimpleModeStatus'
 import { getAgentNavigationParentRouteName } from '@/agent/navigationCatalog'
 import { getSceneConfig } from '@/config/formConfigs'
@@ -281,34 +346,44 @@ const visibleSideMenu = computed(() => filterMenuItemsByPermission(sideMenuMap[a
 
 const { isMobile, isTabletDown } = useBreakpoint()
 
-/* 侧边栏折叠状态：
-   - 用户已设置过 → 尊重用户设置
-   - 用户未设置过 + 当前是小屏/平板 → 默认折叠，腾出主内容空间 */
-const sidebarCollapsed = ref(
-  localStorage.getItem('sidebar_collapsed') === '1' ||
-  (localStorage.getItem('sidebar_collapsed') === null && isTabletDown.value)
-)
-function toggleSidebar() {
-  sidebarCollapsed.value = !sidebarCollapsed.value
-  localStorage.setItem('sidebar_collapsed', sidebarCollapsed.value ? '1' : '0')
+const {
+  isAuto: sidebarAuto, collapsed: sidebarCollapsed,
+  setMode: setSidebarMode, toggle: toggleSidebar, hide: hideSidebar,
+  expandForSession: expandSidebarForSession,
+  onPointerEnter: onSidebarPointerEnter, onPointerLeave: onSidebarPointerLeave,
+  onTriggerPointerEnter: onSidebarTriggerPointerEnter,
+  onPointerDown: onSidebarPointerDown,
+  onFocusIn: onSidebarFocusIn, onFocusOut: onSidebarFocusOut,
+  onOutsidePointerDown: onSidebarOutsidePointerDown,
+} = useSidebarVisibility(isMobile, isTabletDown)
+const sidebarTrigger = ref<HTMLButtonElement | null>(null)
+const sidebarSettingsOpen = ref(false)
+
+function selectSidebarMode(mode: 'manual' | 'auto') {
+  setSidebarMode(mode)
+  sidebarSettingsOpen.value = false
 }
 
-/* 切换一级导航（业务内容）时临时展开侧边栏：
-   只改内存态、不落盘 —— 用户这次切业务的交互需要看到侧边栏，
-   但这属于「本次操作的顺带行为」，不是用户在设置里改偏好。
-   因此刷新/重新登录后仍按 localStorage 里用户原设置恢复（见 sidebarCollapsed 初始化）。 */
-function expandSidebarForSession() {
-  if (sidebarCollapsed.value) {
-    sidebarCollapsed.value = false
-  }
-}
-
-/* 窗口缩小到 mobile 时自动折叠侧边栏，避免占满小屏 */
-watch(isMobile, (mobile) => {
-  if (mobile && !sidebarCollapsed.value) {
-    sidebarCollapsed.value = true
-  }
+watch(sidebarCollapsed, collapsed => {
+  if (collapsed) sidebarSettingsOpen.value = false
 })
+
+function handleSidebarTriggerClick(event: MouseEvent) {
+  toggleSidebar()
+  if (sidebarAuto.value && !sidebarCollapsed.value && event.detail === 0) {
+    nextTick(() => document.getElementById('wms-sidebar')
+      ?.querySelector<HTMLElement>('.el-menu-item[tabindex="0"], .sidebar-collapse-text-btn')?.focus())
+  }
+}
+
+function handleSidebarEscape(event: KeyboardEvent) {
+  if (sidebarAuto.value) {
+    event.preventDefault()
+    event.stopPropagation()
+    hideSidebar()
+    nextTick(() => sidebarTrigger.value?.focus())
+  }
+}
 
 // ── 路由页错误边界 ──────────────────────────────────────────────
 // 没有 onErrorCaptured 时，某个页面在渲染/挂载阶段抛出的未捕获异常会
@@ -731,6 +806,7 @@ onBeforeUnmount(() => {
 function handleMenuSelect(index: string) {
   const title = findMenuTitle(index)
   openPageAsTab(index, title)
+  if (sidebarAuto.value && window.matchMedia('(hover: none)').matches) hideSidebar()
 }
 
 /**
@@ -992,14 +1068,28 @@ watch(() => route.fullPath, () => {
 /* ═══════════════════════════════
    Sidebar
    ═══════════════════════════════ */
+.sidebar-shell {
+  display: flex;
+  flex-shrink: 0;
+  overflow: hidden;
+  transition: width 0.22s ease;
+}
+.sidebar-shell-auto {
+  position: absolute;
+  inset: 0 auto 0 0;
+  z-index: 110;
+  overflow: visible;
+  transition: none;
+}
+.sidebar-shell-collapsed { pointer-events: none; }
+
 .aside {
   background: var(--bg-white);
   border-right: 1px solid var(--border-color);
   display: flex;
   flex-direction: column;
-  overflow-y: auto;
+  overflow-y: hidden;
   overflow-x: hidden;
-  transition: width 0.22s ease;
   flex-shrink: 0;
 }
 
@@ -1007,18 +1097,105 @@ watch(() => route.fullPath, () => {
   border-right: none;
 }
 
+.aside-auto {
+  position: absolute;
+  inset: 0 auto 0 0;
+  z-index: 110;
+  box-shadow: var(--shadow-md);
+  transform: translate3d(0, 0, 0);
+  visibility: visible;
+  will-change: transform;
+  transition: transform 0.36s cubic-bezier(0.4, 0, 0.2, 1), visibility 0s;
+}
+.aside-auto.aside-collapsed {
+  transform: translate3d(-100%, 0, 0);
+  visibility: hidden;
+  pointer-events: none;
+  /* 完整滑出屏幕后再隐藏，避免收起动画被可见性切换截断。 */
+  transition: transform 0.36s cubic-bezier(0.4, 0, 0.2, 1), visibility 0s 0.36s;
+}
+.sidebar-edge-trigger {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 8px;
+  z-index: 101;
+}
+
 /* 侧边栏底部的"收起"文字按钮 */
 .sidebar-footer {
+  display: flex;
+  align-items: center;
+  gap: 4px;
   padding: 8px;
   border-top: 1px solid var(--border-light);
   flex-shrink: 0;
+}
+.sidebar-settings-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  flex-shrink: 0;
+  border: none;
+  border-radius: var(--radius-xs);
+  background: transparent;
+  color: var(--text-tertiary);
+  cursor: pointer;
+}
+.sidebar-settings-btn:hover,
+.sidebar-settings-btn[aria-expanded="true"] {
+  background: var(--bg-hover);
+  color: var(--text-primary);
+}
+:deep(.sidebar-settings-popover) {
+  padding: 6px;
+  background: var(--bg-white);
+  border-color: var(--border-color);
+  box-shadow: var(--shadow-md);
+}
+.sidebar-mode-title {
+  padding: 5px 8px 7px;
+  font-size: 12px;
+  color: var(--text-tertiary);
+}
+.sidebar-mode-menu button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  width: 100%;
+  padding: 9px 8px;
+  border: none;
+  border-radius: var(--radius-xs);
+  background: transparent;
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+}
+.sidebar-mode-menu button:hover { background: var(--bg-hover); }
+.sidebar-mode-menu button[aria-pressed="true"] {
+  background: var(--primary-bg);
+  color: var(--primary);
+}
+.sidebar-mode-menu strong { display: block; font-size: 13px; font-weight: 500; }
+.sidebar-mode-menu small { display: block; margin-top: 3px; font-size: 11px; color: var(--text-tertiary); }
+.sidebar-mode-menu button:focus-visible,
+.sidebar-settings-btn:focus-visible,
+.sidebar-collapse-text-btn:focus-visible,
+.sidebar-collapse-float:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
 }
 .sidebar-collapse-text-btn {
   display: flex;
   align-items: center;
   justify-content: center;
   gap: 6px;
-  width: 100%;
+  flex: 1;
   padding: 8px 0;
   border: none;
   border-radius: var(--radius-sm);
@@ -1093,9 +1270,21 @@ watch(() => route.fullPath, () => {
 }
 
 /* Menu */
-.side-menu { border-right: none; flex: 1; }
+.side-menu { border-right: none; flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; }
 
 :deep(.el-menu) { border-right: none; background: transparent !important; }
+
+/* 长标题（如「供应商预存款与预付款」）在 230px 侧栏里会换行：
+   全局 .el-menu-item 是固定 height/line-height 40px，两行文字会溢出盒子、
+   与上下项挤在一起。这里改为按内容自适应高度，并保留与其他项一致的上下内边距。 */
+:deep(.side-menu .el-menu-item) {
+  height: auto !important;
+  min-height: 40px;
+  line-height: 1.4 !important;
+  padding-top: 8px;
+  padding-bottom: 8px;
+  align-items: center;
+}
 
 :deep(.el-menu-item),
 :deep(.el-sub-menu__title) {
@@ -1167,10 +1356,14 @@ watch(() => route.fullPath, () => {
 :deep(.el-menu-item .el-icon),
 :deep(.el-sub-menu__title .el-icon) { color: inherit; }
 
-.aside::-webkit-scrollbar { width: 4px; }
-.aside::-webkit-scrollbar-track { background: transparent; }
-.aside::-webkit-scrollbar-thumb { background: var(--border-color); border-radius: 2px; }
-.aside::-webkit-scrollbar-thumb:hover { background: var(--text-tertiary); }
+.side-menu::-webkit-scrollbar { width: 4px; }
+.side-menu::-webkit-scrollbar-track { background: transparent; }
+.side-menu::-webkit-scrollbar-thumb { background: var(--border-color); border-radius: 2px; }
+.side-menu::-webkit-scrollbar-thumb:hover { background: var(--text-tertiary); }
+
+@media (prefers-reduced-motion: reduce) {
+  .sidebar-shell, .aside-auto, .aside-auto.aside-collapsed { transition: none; }
+}
 
 /* ═══════════════════════════════
    Content Area

@@ -1,7 +1,8 @@
 <template>
   <div class="customer-prepayment-usage">
+    <CustomerFinanceDetailHeader title="客户预付款概况" list-route="CustomerFinancePrepay" />
     <el-card class="customer-summary">
-      <el-descriptions title="客户预付款概况" :column="4" border>
+      <el-descriptions :column="isTabletDown ? 1 : 4" border>
         <el-descriptions-item label="客户名称">{{ customerSummary?.customer_name ?? '-' }}</el-descriptions-item>
         <el-descriptions-item label="预付款余额">{{ formatAmount(customerSummary?.prepayment_amount) }}</el-descriptions-item>
         <el-descriptions-item label="累计已使用">{{ formatAmount(customerSummary?.cumulative_used_prepayment_amount) }}</el-descriptions-item>
@@ -15,6 +16,9 @@
         v-loading="loading && !initialLoading"
         border
         stripe
+        :size="isCompact ? 'small' : 'default'"
+        table-layout="auto"
+        row-class-name="table-row"
         @sort-change="handleSortChange"
       >
         <el-table-column prop="bill_no" label="单据编号" width="180" show-overflow-tooltip />
@@ -45,9 +49,11 @@
 
       <el-pagination
         v-model:current-page="pagination.page"
-        :page-size="pagination.page_size"
+        v-model:page-size="pagination.page_size"
         :total="pagination.total"
-        layout="total, prev, pager, next"
+        :page-sizes="[10, 20, 50, 100]"
+        layout="total, sizes, prev, pager, next, jumper"
+        @size-change="handleSizeChange"
         @current-change="loadData"
         style="margin-top: 16px; justify-content: flex-end"
       />
@@ -60,10 +66,13 @@ import { ref, onMounted } from 'vue'
 import { useTableSkeleton } from '@/composables/useTableSkeleton'
 import { useCachedListPage } from '@/composables/useCachedListPage'
 import { useRoute } from 'vue-router'
+import CustomerFinanceDetailHeader from './CustomerFinanceDetailHeader.vue'
+import { useBreakpoint } from '@/composables/useBreakpoint'
 import { getPrepaymentUsageList, type PrepaymentUsageItem } from '@/api'
 import { formatTableDate } from '@/utils/date'
 
 const route = useRoute()
+const { isCompact, isTabletDown } = useBreakpoint()
 const customerId = route.params.customerId as string
 
 const loading = ref(false)
@@ -93,6 +102,7 @@ async function loadData() {
     const res = await getPrepaymentUsageList({
       customer_id: customerId,
       page: pagination.value.page,
+      page_size: pagination.value.page_size,
       sort_by: sortBy.value || undefined,
       sort_order: sortOrder.value || undefined,
     })
@@ -105,6 +115,11 @@ async function loadData() {
   } finally {
     loading.value = false
   }
+}
+
+function handleSizeChange() {
+  pagination.value.page = 1
+  loadData()
 }
 
 function handleSortChange(sort: { prop: string; order: string; column?: { columnKey?: string | null } }) {

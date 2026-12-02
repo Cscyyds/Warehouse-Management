@@ -89,7 +89,7 @@ onMounted(() => { void load() })
       <el-table-column prop="developer_user" label="开发者账号" min-width="170" />
       <el-table-column label="二维码规格" min-width="180"><template #default="{ row }">{{ row.qr_width_mm }}×{{ row.qr_height_mm }}mm · {{ row.qr_columns === 2 ? '双排' : '单排' }} · 整行{{ row.qr_row_width_mm }}mm</template></el-table-column>
       <el-table-column label="状态" width="80"><template #default="{ row }">{{ row.status ? '启用' : '停用' }}</template></el-table-column>
-      <el-table-column label="操作" min-width="200"><template #default="{ row }"><el-button link type="primary" @click="status(row)">查状态</el-button><el-button v-if="userStore.isAdmin" link type="primary" @click="edit(row)">编辑</el-button><el-button v-if="userStore.isAdmin" link type="danger" @click="remove(row)">删除</el-button></template></el-table-column>
+      <el-table-column width="300" class-name="wms-table-actions" label="操作" min-width="200"><template #default="{ row }"><TableRowActions><el-button link type="primary" @click="status(row)">查状态</el-button><el-button v-if="userStore.isAdmin" link type="primary" @click="edit(row)">编辑</el-button><el-button v-if="userStore.isAdmin" link type="danger" @click="remove(row)">删除</el-button></TableRowActions></template></el-table-column>
     </el-table>
   </el-card>
   <el-dialog v-model="visible" :title="form.cloud_printer_id ? '编辑云打印机' : '新增云打印机'" width="680px" class="cloud-printer-dialog" @closed="form.ukey = ''">

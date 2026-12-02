@@ -11,7 +11,7 @@
         <el-table-column prop="customer_name" label="客户" min-width="140" show-overflow-tooltip />
         <el-table-column prop="delivery_address" label="收货地址" min-width="220" show-overflow-tooltip />
         <el-table-column prop="delivery_quantity" label="出库数量合计" width="120" align="right" />
-        <el-table-column label="操作" width="80"><template #default="{ row }"><el-button link type="danger" @click="selected = selected.filter(item => item.sales_order_id !== row.sales_order_id)">移除</el-button></template></el-table-column>
+        <el-table-column class-name="wms-table-actions" label="操作" width="300"><template #default="{ row }"><TableRowActions><el-button link type="danger" @click="selected = selected.filter(item => item.sales_order_id !== row.sales_order_id)">移除</el-button></TableRowActions></template></el-table-column>
       </el-table>
       <div class="order-actions"><el-button v-perm="'GET /api/v1/tenant-delivery-tasks/eligible-orders'" type="primary" plain size="small" @click="pickerVisible = true"><el-icon><Plus /></el-icon>选择销售订单</el-button></div>
       <div class="selection-summary">已选择 {{ selected.length }} 张销售订单 · 各产品数量和单位在任务明细中查看</div>

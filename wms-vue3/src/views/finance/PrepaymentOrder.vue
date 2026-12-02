@@ -80,11 +80,11 @@
         <el-table-column prop="created_at" label="创建时间" width="170" sortable="custom" show-overflow-tooltip>
           <template #default="{ row }">{{ formatTableDate(row.created_at) }}</template>
         </el-table-column>
-        <el-table-column label="操作" :width="opt_fukuan_width" fixed="right" align="center">
+        <el-table-column class-name="wms-table-actions" label="操作" :width="Math.max(300, Number(opt_fukuan_width) || 0)" fixed="right" align="center">
           <template #default="{ row }">
-            <el-button v-perm="'POST /api/v1/tenant-finance/prepayment-orders/update'" link type="primary" size="small" @click="handleEdit(row)">编辑</el-button>
+            <TableRowActions><el-button v-perm="'POST /api/v1/tenant-finance/prepayment-orders/update'" link type="primary" size="small" @click="handleEdit(row)">编辑</el-button>
             <el-button v-perm="'GET /api/v1/tenant-finance/prepayment-orders/detail'" link type="primary" size="small" @click="handleItems(row)">明细</el-button>
-            <el-button v-perm="'POST /api/v1/tenant-finance/prepayment-orders/void'" link type="warning" size="small" @click="handleVoid(row)">{{ row.status === 2 ? '恢复' : '作废' }}</el-button>
+            <el-button v-perm="'POST /api/v1/tenant-finance/prepayment-orders/void'" link type="warning" size="small" @click="handleVoid(row)">{{ row.status === 2 ? '恢复' : '作废' }}</el-button></TableRowActions>
           </template>
         </el-table-column>
       </el-table>

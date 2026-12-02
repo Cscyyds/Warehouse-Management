@@ -32,10 +32,10 @@
       <el-table-column prop="created_at" label="创建时间" width="170" sortable="custom" show-overflow-tooltip>
         <template #default="{ row }">{{ formatTableDate(row.created_at) }}</template>
       </el-table-column>
-      <el-table-column v-if="!readonly" label="操作" :width="global_opt_width" align="center">
+      <el-table-column class-name="wms-table-actions" v-if="!readonly" label="操作" :width="Math.max(300, Number(global_opt_width) || 0)" align="center">
         <template #default="{ row }">
-          <el-button v-perm="'POST /api/v1/tenant-products/external-item-nos/update'" link type="primary" size="small" @click="openEdit(row)">编辑</el-button>
-          <el-button v-perm="'POST /api/v1/tenant-products/external-item-nos/delete'" link type="danger" size="small" @click="handleDelete(row)">删除</el-button>
+          <TableRowActions><el-button v-perm="'POST /api/v1/tenant-products/external-item-nos/update'" link type="primary" size="small" @click="openEdit(row)">编辑</el-button>
+          <el-button v-perm="'POST /api/v1/tenant-products/external-item-nos/delete'" link type="danger" size="small" @click="handleDelete(row)">删除</el-button></TableRowActions>
         </template>
       </el-table-column>
       <template #empty>
@@ -94,9 +94,9 @@
           <div v-if="rowErrors[$index]?.remark" class="row-error">{{ rowErrors[$index].remark }}</div>
         </template>
       </el-table-column>
-      <el-table-column label="操作" width="70" align="center">
+      <el-table-column class-name="wms-table-actions" label="操作" width="300" align="center">
         <template #default="{ $index }">
-          <el-button link type="danger" size="small" :disabled="createDialog.rows.length <= 1" @click="removeCreateRow($index)">删除</el-button>
+          <TableRowActions><el-button link type="danger" size="small" :disabled="createDialog.rows.length <= 1" @click="removeCreateRow($index)">删除</el-button></TableRowActions>
         </template>
       </el-table-column>
     </el-table>

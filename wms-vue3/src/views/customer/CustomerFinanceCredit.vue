@@ -27,7 +27,7 @@
       </el-form>
     </template>
     <template #table>
-      <el-table border :data="initialLoading ? skeletonRows : tableData" :class="{ 'table-skeleton': initialLoading }" stripe size="small" style="width:100%" row-class-name="table-row" highlight-current-row show-summary :summary-method="getSummaries" @sort-change="handleSortChange" @row-click="handleRowClick">
+      <el-table border :data="initialLoading ? skeletonRows : tableData" :class="{ 'table-skeleton': initialLoading }" stripe :size="isCompact ? 'small' : 'default'" table-layout="auto" style="width:100%" row-class-name="table-row" highlight-current-row show-summary :summary-method="getSummaries" @sort-change="handleSortChange">
         <el-table-column type="index" :index="(idx: number) => (pagination.page - 1) * pagination.pageSize + idx + 1" label="" width="55" align="center" />
         <el-table-column prop="customer_name" label="客户名称" min-width="120" show-overflow-tooltip sortable="custom" />
         <el-table-column prop="credit_amount" label="授信余额" width="130" align="right" sortable="custom">
@@ -42,9 +42,10 @@
             <span :class="{ 'amount-warning': row.remaining_credit_amount < 0 }">{{ row.remaining_credit_amount?.toLocaleString() ?? '-' }}</span>
           </template>
         </el-table-column>
-        <el-table-column label="操作" width="120" align="center" fixed="right">
+        <el-table-column class-name="wms-table-actions" label="操作" width="300" align="center" fixed="right">
           <template #default="{ row }">
-            <el-button type="primary" link size="small" @click.stop="openAddDialog(row)">新增授信</el-button>
+            <TableRowActions><el-button v-if="!initialLoading" v-perm="'GET /api/v1/tenant-customers/credit-usage/list'" type="primary" link @click.stop="handleRowClick(row)">详情</el-button>
+            <el-button v-if="!initialLoading" type="primary" link size="small" @click.stop="openAddDialog(row)">新增授信</el-button></TableRowActions>
           </template>
         </el-table-column>
       </el-table>
@@ -90,6 +91,9 @@ import { useTableSkeleton } from '@/composables/useTableSkeleton'
 import CustomerSelectDialog from '@/views/customer/CustomerSelectDialog.vue'
 import { createAmountSummary } from '@/composables/useTableSummary'
 import { useTableSort } from '@/composables/useTableSort'
+import { useBreakpoint } from '@/composables/useBreakpoint'
+
+const { isCompact } = useBreakpoint()
 
 const tableData = ref<CreditSummaryItem[]>([])
 const getSummaries = createAmountSummary(['credit_amount', 'used_credit_amount', 'remaining_credit_amount'])
@@ -198,6 +202,7 @@ async function loadData() {
 }
 
 function handleRowClick(row: { customer_id: string }) {
+  if (!row.customer_id) return
   router.push(`/customer/finance/credit/${row.customer_id}`)
 }
 
@@ -226,13 +231,4 @@ onMounted(() => { loadData() })
   color: var(--el-text-color-primary);
 }
 
-:deep(.el-table__footer-wrapper tbody td:last-child) {
-  background: color-mix(in srgb, var(--el-color-warning-light-8) 70%, transparent);
-}
-
-:deep(.el-table__footer-wrapper tbody td:last-child .cell) {
-  color: var(--el-color-warning-dark-2);
-  font-size: 16px;
-  font-weight: 700;
-}
 </style>
