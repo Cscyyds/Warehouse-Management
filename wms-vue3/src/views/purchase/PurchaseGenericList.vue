@@ -142,7 +142,7 @@
           show-overflow-tooltip
         >
           <template #header>
-            <el-tooltip v-if="column.pendingAmount" :content="PENDING_AMOUNT_HEADER_TIP" placement="top">
+            <el-tooltip v-if="column.headerTip || column.pendingAmount" :content="column.headerTip || PENDING_AMOUNT_HEADER_TIP" placement="top">
               <span>{{ column.label }} ⓘ</span>
             </el-tooltip>
             <span v-else>{{ column.label }}</span>
@@ -154,6 +154,7 @@
               {{ formatCell(row[column.key], column.enum) }}
             </el-tag>
             <PendingDocumentAmount v-else-if="column.pendingAmount" :value="row[column.key]" :audit-status="type === 'order' ? row.is_audited : row.audit_status" />
+            <span v-else-if="column.compute" class="table-cell-text" :class="{ 'cell-empty': column.compute(row) === '-' }">{{ column.compute(row) }}</span>
             <span v-else-if="column.optionalAmount" class="table-cell-text" :class="{ 'cell-empty': formatDocumentAmount(row[column.key]) === '-' }">{{ formatDocumentAmount(row[column.key]) }}</span>
             <span v-else-if="column.money" class="table-cell-text">{{ formatMoney(row[column.key]) }}</span>
             <span v-else class="table-cell-text" :class="{ 'cell-empty': isEmpty(column.enum ? (column.enum[String(row[column.key])] ?? row[column.key]) : row[column.key]) }">{{ column.enum ? (column.enum[String(row[column.key])] ?? formatDisplayValue(column.key, row[column.key])) : formatDisplayValue(column.key, row[column.key]) }}</span>
@@ -269,6 +270,7 @@ import { z } from 'zod'
 import ListTemplate from '@/views/common/ListTemplate.vue'
 import PendingDocumentAmount from '@/components/PendingDocumentAmount.vue'
 import { formatDocumentAmount, formatPendingDocumentAmount, PENDING_AMOUNT_HEADER_TIP } from '@/utils/pendingDocumentAmount'
+import { salesReturnRefundTotal as calculateReturnTotal } from '@/utils/salesReturnRefund'
 import { useTableSkeleton } from '@/composables/useTableSkeleton'
 import BatchImportDialog from '@/views/common/BatchImportDialog.vue'
 import WarehouseReturnDialog from './WarehouseReturnDialog.vue'
@@ -359,6 +361,9 @@ interface ColumnConfig {
   money?: boolean
   pendingAmount?: boolean
   optionalAmount?: boolean
+  headerTip?: string
+  compute?: (row: Record<string, any>) => string
+  dependsOn?: string[]
   tag?: boolean
   sortable?: boolean
   /** 枚举映射：原始值 → 显示文本 */
@@ -538,6 +543,14 @@ const returnColumns: ColumnConfig[] = [
   { key: 'audit_status', label: '审核状态', width: 100, tag: true, sortable: true, enum: { '0': '待审核', '1': '审核通过', '2': '已反审核', '3': '审核失败' } },
   { key: 'settlement_method_display', label: '结算方式', width: 110, sortable: false },
   { key: 'return_address', label: '退货地址', minWidth: 160 },
+  { key: 'return_total_amount', label: '退货总额', width: 120,
+    headerTip: '退货总额 = 退货金额 + 应退预存款 + 应退赠送金额',
+    dependsOn: ['return_amount', 'refund_prepayment_amount', 'refund_gift_amount'],
+    compute: (row) => {
+      // 复用按整数分相加的算法，避免 0.1 + 0.2 的浮点尾差。
+      const total = calculateReturnTotal(row)
+      return total === '-' ? '-' : formatMoney(total)
+    } },
   { key: 'return_amount', label: '退货金额', width: 120, money: true, sortable: true },
   { key: 'refund_prepayment_amount', label: '应退预存款', width: 130, money: true, optionalAmount: true },
   { key: 'refund_gift_amount', label: '应退赠送金额', width: 140, money: true, optionalAmount: true },
@@ -906,13 +919,16 @@ const pdfBlockReason = computed(() => {
   const fields = pdfFields.state.value?.fields.filter(field => field.io_type === 'OUTPUT' && field.restriction_type === 1) || []
   return fields.length ? `当前角色无权限查看${[...new Set(fields.map(field => field.field_label || field.param_name))].join('、')}，无法导出打印` : ''
 })
-const visibleSceneColumns = computed(() => scene.value.columns.filter(column => !listFieldBinding.value || listFields.canView(`${listFieldBinding.value.root}[].${column.key}`)))
+const visibleSceneColumns = computed(() => scene.value.columns.filter(column => !listFieldBinding.value
+  || [column.key, ...(column.dependsOn || [])].every(key => listFields.canView(`${listFieldBinding.value!.root}[].${key}`))))
 const safeExportData = computed(() => {
   const root = listFieldBinding.value?.root
   const rows = root ? listFields.sanitizeOutput({ [root]: tableData.value })[root] : tableData.value
   const amountColumns = visibleSceneColumns.value.filter(column => column.pendingAmount || column.optionalAmount)
+  const computedColumns = visibleSceneColumns.value.filter(column => column.compute)
   return rows.map((row: Record<string, any>) => ({
     ...row,
+    ...Object.fromEntries(computedColumns.map(column => [column.key, column.compute!(row)])),
     ...Object.fromEntries(amountColumns.map(column => [column.key, column.pendingAmount
       ? formatPendingDocumentAmount(row[column.key], props.type === 'order' ? row.is_audited : row.audit_status)
       : formatDocumentAmount(row[column.key])])),
@@ -1892,6 +1908,7 @@ function getColumnMaxWidth(column: Pick<ColumnConfig, 'key' | 'label'>): number 
 
 function getColumnDisplayValue(column: ColumnConfig, row: Record<string, any>): string {
   if (column.tag) return formatCell(row[column.key], column.enum)
+  if (column.compute) return column.compute(row)
   if (column.pendingAmount) return formatPendingDocumentAmount(row[column.key], props.type === 'order' ? row.is_audited : row.audit_status)
   if (column.optionalAmount) return formatDocumentAmount(row[column.key])
   if (column.money) return formatMoney(row[column.key])

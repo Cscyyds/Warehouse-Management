@@ -12,7 +12,7 @@ export interface ContentProfile { parse_revision: string; confirmed_type: Conten
 export function contentProfile(id: string, signal?: AbortSignal) { return request<ContentProfile>(`/documents/${id}/content-profile`, {}, signal) }
 export function suggestContentType(id: string, signal?: AbortSignal) { return post<{ parse_revision: string; suggestion: ContentTypeSuggestion }>(`/documents/${id}/content-type-suggestion`, {}, signal) }
 export function confirmContentType(id: string, type: ContentType, revision: string, signal?: AbortSignal) { return request<ContentProfile>(`/documents/${id}/content-type`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ content_type: type, parse_revision: revision }) }, signal) }
-export interface ServerJob { id: string; document_id: string; document_name?: string; kind: 'parse' | 'process'; status: string; stage: string; progress: number; error: string; created_at: string }
+export interface ServerJob { id: string; document_id: string; document_name?: string; kind: 'parse' | 'prepare' | 'process'; status: string; stage: string; progress: number; error: string; created_at: string }
 export interface ServerDocument { id: string; name: string; kind: string; size: number; status: string; parse_job_id: string | null; process_job_id: string | null; library_id: string | null; category: string; description: string; created_at: string; tags?: Tag[] }
 export interface Asset { id: string; path: string; origin: Record<string, unknown> }
 export interface PageRoute { page: number; path: 'native' | 'native+tables' | 'vlm' | 'skipped'; reason?: string; table_count?: number; table_rows?: number; numeric_conflicts?: { table: number; row: number; column: number; vlm: string; native: string }[] }

@@ -83,6 +83,7 @@
           </template>
         </el-table-column>
         <el-table-column prop="refund_total_amount" label="退款总额" show-overflow-tooltip min-width="120" align="right">
+          <template #header><el-tooltip content="退款总额 = 应退余额 + 应退预存款 + 应退赠送" placement="top"><span>退款总额 ⓘ</span></el-tooltip></template>
           <template #default="{ row }">{{ salesReturnRefundTotal(row) }}</template>
         </el-table-column>
         <el-table-column prop="return_amount" label="应退余额" show-overflow-tooltip min-width="120" align="right" sortable="custom">
