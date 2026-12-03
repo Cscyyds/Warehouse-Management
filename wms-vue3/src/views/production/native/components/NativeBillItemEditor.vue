@@ -69,9 +69,9 @@
       <el-table-column label="备注" min-width="155">
         <template #default="{ row }"><el-input v-model="row.remark" aria-label="明细备注" maxlength="500" :disabled="disabled" /></template>
       </el-table-column>
-      <el-table-column label="操作" width="80" fixed="right">
+      <el-table-column class-name="wms-table-actions" label="操作" width="300" fixed="right">
         <template #default="{ row }">
-          <el-button link type="danger" :disabled="disabled" @click="rows = rows.filter(item => item.key !== row.key)">移除</el-button>
+          <TableRowActions><el-button link type="danger" :disabled="disabled" @click="rows = rows.filter(item => item.key !== row.key)">移除</el-button></TableRowActions>
         </template>
       </el-table-column>
     </el-table>

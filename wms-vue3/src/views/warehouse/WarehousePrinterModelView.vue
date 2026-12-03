@@ -62,9 +62,9 @@
         <el-table-column prop="remark" label="备注" min-width="120" show-overflow-tooltip>
           <template #default="{ row }"><span :class="{ 'cell-empty': !row.remark }">{{ row.remark || '-' }}</span></template>
         </el-table-column>
-        <el-table-column label="操作" width="100" fixed="right" align="center">
+        <el-table-column class-name="wms-table-actions" label="操作" width="300" fixed="right" align="center">
           <template #default="{ row }">
-            <el-button link type="primary" size="small" @click="handleViewDetail(row)">查看详情</el-button>
+            <TableRowActions><el-button link type="primary" size="small" @click="handleViewDetail(row)">查看详情</el-button></TableRowActions>
           </template>
         </el-table-column>
       </el-table>

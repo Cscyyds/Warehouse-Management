@@ -1040,6 +1040,7 @@ export interface OtherReceiptListItem {
   supplier_name: string | null
   purchase_return_id: string | null
   purchase_return_no: string | null
+  refund_total_amount?: string | null
   actual_receipt_amount: string
   actual_refund_prepayment: string
   actual_refund_gift_amount: string
@@ -1748,6 +1749,7 @@ export interface OtherPaymentListItem {
   supplier_name: string | null
   sales_return_id: string | null
   sales_return_no: string | null
+  refund_total_amount?: string | null
   actual_payment_amount: string
   actual_refund_prepayment: string
   actual_refund_gift_amount: string

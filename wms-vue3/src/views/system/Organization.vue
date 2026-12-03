@@ -40,10 +40,10 @@
         <!-- <el-table-column prop="org_code" label="机构编码" width="200" show-overflow-tooltip>
           <template #default="{ row }"><span class="mono-text">{{ row.org_code }}</span></template>
         </el-table-column> -->
-        <el-table-column label="操作" :width="global_opt_width" fixed="right" align="center">
+        <el-table-column class-name="wms-table-actions" label="操作" :width="Math.max(300, Number(global_opt_width) || 0)" fixed="right" align="center">
           <template #default="{ row }">
-            <el-button v-perm="'POST /api/v1/tenant-orgs/update'" link type="primary" size="small" @click="handleEdit(row)">编辑</el-button>
-            <el-button v-perm="'POST /api/v1/tenant-orgs/delete'" link type="danger" size="small" @click="handleDelete(row)">删除</el-button>
+            <TableRowActions><el-button v-perm="'POST /api/v1/tenant-orgs/update'" link type="primary" size="small" @click="handleEdit(row)">编辑</el-button>
+            <el-button v-perm="'POST /api/v1/tenant-orgs/delete'" link type="danger" size="small" @click="handleDelete(row)">删除</el-button></TableRowActions>
           </template>
         </el-table-column>
       </el-table>

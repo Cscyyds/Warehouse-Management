@@ -59,13 +59,13 @@
             <el-tag :type="row.status === 1 ? 'success' : 'warning'" size="small">{{ row.status === 1 ? '有效' : '停用' }}</el-tag>
           </template>
         </el-table-column>
-        <el-table-column label="操作" :width="250" fixed="right" align="center">
+        <el-table-column class-name="wms-table-actions" label="操作" :width="Math.max(300, Number(250) || 0)" fixed="right" align="center">
           <template #default="{ row }">
-            <div class="action-buttons">
+            <TableRowActions><div class="action-buttons">
               <el-button v-perm="'POST /api/v1/tenant-customer-leads/update'" link type="primary" size="small" @click="handleEdit(row)">编辑</el-button>
               <el-button v-perm="'POST /api/v1/tenant-customer-leads/convert-to-customer'" link type="success" size="small" :disabled="row.status !== 1" @click="handleConvert(row)">转为有效客户</el-button>
               <el-button v-perm="'POST /api/v1/tenant-customer-leads/delete'" link type="danger" size="small" @click="handleDelete(row)">删除</el-button>
-            </div>
+            </div></TableRowActions>
           </template>
         </el-table-column>
       </el-table>

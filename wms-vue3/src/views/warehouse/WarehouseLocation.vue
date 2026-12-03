@@ -105,12 +105,12 @@
             <el-tag :type="row.status === 1 ? 'success' : 'info'" size="small">{{ row.status === 1 ? '启用' : '停用' }}</el-tag>
           </template>
         </el-table-column>
-        <el-table-column label="操作" :width="340" fixed="right" align="center">
+        <el-table-column class-name="wms-table-actions" label="操作" :width="Math.max(300, Number(340) || 0)" fixed="right" align="center">
           <template #default="{ row }">
-            <el-button v-if="row.node_type !== 'warehouse'" v-perm="'POST /api/v1/tenant-wms/locations/print'" link type="success" size="small" @click="handlePrintLocations([row])">打印</el-button>
+            <TableRowActions><el-button v-if="row.node_type !== 'warehouse'" v-perm="'POST /api/v1/tenant-wms/locations/print'" link type="success" size="small" @click="handlePrintLocations([row])">打印</el-button>
             <el-button v-perm="'POST /api/v1/tenant-locations'" link type="success" size="small" @click="handleAddChild(row)">新增下级库位</el-button>
             <el-button v-perm="row.node_type === 'warehouse' ? 'POST /api/v1/tenant-warehouses/update' : 'POST /api/v1/tenant-locations/update'" link type="primary" size="small" @click="handleEdit(row)">编辑</el-button>
-            <el-button v-perm="row.node_type === 'warehouse' ? 'POST /api/v1/tenant-warehouses/delete' : 'POST /api/v1/tenant-locations/delete'" link type="danger" size="small" @click="handleDelete(row)">删除</el-button>
+            <el-button v-perm="row.node_type === 'warehouse' ? 'POST /api/v1/tenant-warehouses/delete' : 'POST /api/v1/tenant-locations/delete'" link type="danger" size="small" @click="handleDelete(row)">删除</el-button></TableRowActions>
           </template>
         </el-table-column>
         <template #empty>

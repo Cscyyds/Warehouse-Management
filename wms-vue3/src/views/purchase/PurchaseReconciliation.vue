@@ -65,9 +65,9 @@
         <el-table-column prop="created_at" label="创建时间" width="160" show-overflow-tooltip>
           <template #default="{ row }">{{ formatTableDate(row.created_at) }}</template>
         </el-table-column>
-        <el-table-column label="操作" :width="global_opt_width" fixed="right" align="center">
+        <el-table-column class-name="wms-table-actions" label="操作" :width="Math.max(300, Number(global_opt_width) || 0)" fixed="right" align="center">
           <template #default="{ row }">
-            <el-button v-perm="'GET /api/v1/tenant-reconciliation/detail'" link type="primary" size="small" @click="showDetail(row)">查看</el-button>
+            <TableRowActions><el-button v-perm="'GET /api/v1/tenant-reconciliation/detail'" link type="primary" size="small" @click="showDetail(row)">查看</el-button></TableRowActions>
           </template>
         </el-table-column>
       </el-table>

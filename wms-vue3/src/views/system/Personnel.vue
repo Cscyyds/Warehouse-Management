@@ -83,9 +83,9 @@
             <el-tag :type="row.status === 1 ? 'success' : 'info'" size="small">{{ row.status === 1 ? '启用' : '禁用' }}</el-tag>
           </template>
         </el-table-column>
-        <el-table-column label="操作" :width="global_opt_width" align="center" fixed="right">
+        <el-table-column class-name="wms-table-actions" label="操作" :width="Math.max(300, Number(global_opt_width) || 0)" align="center" fixed="right">
           <template #default="{ row }">
-            <el-button v-perm="'POST /api/v1/tenant-users/profile/update'" link type="primary" size="small" @click="handleEdit(row)">编辑</el-button>
+            <TableRowActions><el-button v-perm="'POST /api/v1/tenant-users/profile/update'" link type="primary" size="small" @click="handleEdit(row)">编辑</el-button>
             <el-button v-perm="'POST /api/v1/tenant-users/delete'" link type="danger" size="small" @click="handleDelete(row)">删除</el-button>
             <el-dropdown trigger="click" @command="(cmd: string) => handleRowCommand(cmd, row)">
               <el-button link type="primary" size="small">
@@ -98,7 +98,7 @@
                   </el-dropdown-item>
                 </el-dropdown-menu>
               </template>
-            </el-dropdown>
+            </el-dropdown></TableRowActions>
           </template>
         </el-table-column>
       </el-table>

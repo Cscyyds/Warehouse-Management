@@ -18,8 +18,8 @@
         <el-table-column v-for="column in visibleColumns" :key="column.key" :prop="column.key" :label="column.label" :sortable="column.sortable ? 'custom' : false" :align="column.money ? 'right' : undefined" :min-width="column.money ? 200 : column.key === 'supplier_name' ? 180 : 120" show-overflow-tooltip>
           <template #default="{ row }">{{ column.money ? money(row[column.key]) : column.key === 'is_monthly_settlement' ? (Number(row[column.key]) === 1 ? '是' : '否') : row[column.key] ?? '-' }}</template>
         </el-table-column>
-        <el-table-column v-if="canLogs || canUsage" label="操作" width="200" fixed="right" align="center">
-          <template #default="{ row }"><el-button v-if="canLogs" link type="primary" @click="openDetail(row, 'logs')">变动流水</el-button><el-button v-if="canUsage" link type="primary" @click="openDetail(row, 'usage')">使用明细</el-button></template>
+        <el-table-column class-name="wms-table-actions" v-if="canLogs || canUsage" label="操作" width="300" fixed="right" align="center">
+          <template #default="{ row }"><TableRowActions><el-button v-if="canLogs" link type="primary" @click="openDetail(row, 'logs')">变动流水</el-button><el-button v-if="canUsage" link type="primary" @click="openDetail(row, 'usage')">使用明细</el-button></TableRowActions></template>
         </el-table-column>
       </el-table>
     </template>

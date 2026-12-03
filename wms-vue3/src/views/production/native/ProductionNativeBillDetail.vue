@@ -103,9 +103,9 @@
                 <span v-else>{{ row.warehouse_task_status === 0 ? '未完成' : row.warehouse_task_status === 1 ? '已完成' : row.warehouse_task_status === 3 ? '冲减完成' : '—' }}</span>
               </template>
             </el-table-column>
-            <el-table-column v-if="canManage" label="操作" width="125" fixed="right">
+            <el-table-column class-name="wms-table-actions" v-if="canManage" label="操作" width="300" fixed="right">
               <template #default="{ row }">
-                <template v-if="isEditingLine(row)">
+                <TableRowActions><template v-if="isEditingLine(row)">
                   <el-button v-perm="permission('items/update')" link type="primary" :loading="saving"
                     :disabled="busy" @click="saveEditor">保存</el-button>
                   <el-button link :disabled="busy" @click="closeEditor">取消</el-button>
@@ -115,7 +115,7 @@
                     :disabled="!!editor" @click="openEditor('edit', row)">编辑</el-button>
                   <el-button v-if="canDeleteLine(row)" v-perm="permission('items/delete')" link type="danger"
                     :disabled="!!editor || busy" @click="deleteLine(row)">删除</el-button>
-                </template>
+                </template></TableRowActions>
               </template>
             </el-table-column>
           </el-table>

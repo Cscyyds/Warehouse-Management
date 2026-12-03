@@ -53,9 +53,9 @@
           </template>
         </el-table-column>
         <el-table-column prop="detail_address" label="详细地址" min-width="180" show-overflow-tooltip sortable="custom" />
-        <el-table-column label="操作" :width="global_opt_width" fixed="right" align="center">
+        <el-table-column class-name="wms-table-actions" label="操作" :width="Math.max(300, Number(global_opt_width) || 0)" fixed="right" align="center">
           <template #default="{ row }">
-            <el-button v-perm="'POST /api/v1/tenant-open-pool-customers/convert-lead'" link type="primary" size="small" @click="handleConvert(row)">转为有效客户</el-button>
+            <TableRowActions><el-button v-perm="'POST /api/v1/tenant-open-pool-customers/convert-lead'" link type="primary" size="small" @click="handleConvert(row)">转为有效客户</el-button></TableRowActions>
           </template>
         </el-table-column>
       </el-table>

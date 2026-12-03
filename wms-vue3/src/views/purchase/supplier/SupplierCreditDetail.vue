@@ -14,7 +14,6 @@
 
     <!-- 供应商信息头 -->
     <div class="supplier-info">
-      <span class="info-item"><label>供应商ID：</label>{{ supplierId || '-' }}</span>
       <span class="info-item"><label>供应商名称：</label>{{ supplierName || '-' }}</span>
       <span class="info-item"><label>编码：</label>{{ supplierCode || '-' }}</span>
     </div>

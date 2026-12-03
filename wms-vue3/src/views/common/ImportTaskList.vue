@@ -49,8 +49,8 @@
       </el-table-column>
       <el-table-column prop="created_by_name" label="提交人" width="100" show-overflow-tooltip />
       <el-table-column prop="created_at" label="提交时间" width="170" />
-      <el-table-column label="操作" width="100" fixed="right">
-        <template #default="{ row }"><el-button v-if="canViewDetail" link type="primary" @click="emit('select', row.import_task_id)">查看详情</el-button><span v-else>无详情权限</span></template>
+      <el-table-column class-name="wms-table-actions" label="操作" width="300" fixed="right">
+        <template #default="{ row }"><TableRowActions><el-button v-if="canViewDetail" link type="primary" @click="emit('select', row.import_task_id)">查看详情</el-button><span v-else>无详情权限</span></TableRowActions></template>
       </el-table-column>
     </el-table>
     <el-pagination class="task-pagination" :current-page="query.page" :page-size="query.page_size" :total="total" :page-sizes="[10, 20, 50, 100]" layout="total, sizes, prev, pager, next" @update:current-page="query.page = $event" @update:page-size="changePageSize" />

@@ -397,6 +397,9 @@ html.dark .el-table th.el-table__cell {
    是「字段 + 图标」在窄列提前换行的直接原因；表格内边距统一由 --table-cell-px 控制。 */
 .el-table .cell { padding: 0; }
 
+/* 空值占位统一使用短横杠 -，颜色跟随浅色/深色主题；页面复用此类。 */
+.cell-empty { color: var(--text-tertiary); }
+
 /* ⚠️ 把 .cell 的 used width 钉在 td 的内容区内，否则长文本会溢出列边界：
    EP 对 show-overflow-tooltip 列会给 .cell 打内联 `width: <列宽 - 2>px`，这个值
    是按「th/td 横向 padding = 0」推算的。本项目在 td 上保留了 --table-cell-px 的
@@ -411,6 +414,62 @@ html.dark .el-table th.el-table__cell {
 .el-table td.el-table__cell > .cell {
   box-sizing: border-box;
   max-width: 100%;
+}
+
+/* 操作列预留前三项及更多入口的宽度，按钮保持单行，不裁剪点击区域。 */
+.wms-row-actions {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  max-width: 100%;
+}
+.wms-row-actions-menu .el-dropdown-menu__item { padding: 0 8px; }
+.wms-row-actions-more {
+  min-width: 32px;
+  min-height: 28px;
+  border-radius: 4px;
+  background: var(--el-color-primary-light-9);
+}
+.wms-row-actions-more:hover { background: var(--el-color-primary-light-8); }
+.wms-row-actions-menu .el-button {
+  width: 100%;
+  justify-content: flex-start;
+  margin: 0 !important;
+  min-height: 32px;
+}
+.el-table td.wms-table-actions > .cell {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 4px;
+  white-space: nowrap !important;
+  text-overflow: clip;
+}
+.el-table td.wms-table-actions.is-center > .cell { justify-content: center; }
+.el-table td.wms-table-actions.is-right > .cell { justify-content: flex-end; }
+/* 兼容已有的操作按钮容器，包括下拉菜单触发器。 */
+.el-table td.wms-table-actions > .cell > :is(div, span):has(> .el-button, > .el-dropdown) {
+  display: flex;
+  flex-wrap: nowrap !important;
+  align-items: center;
+  justify-content: inherit;
+  gap: 4px;
+  max-width: 100%;
+  white-space: nowrap !important;
+}
+.el-table td.wms-table-actions .el-button,
+.el-table td.wms-table-actions .el-dropdown {
+  flex: 0 0 auto;
+  max-width: 100%;
+  margin-left: 0 !important;
+  margin-right: 0 !important;
+}
+.el-table td.wms-table-actions .el-button {
+  height: auto;
+  white-space: nowrap;
 }
 
 /* 列宽拖拽命中区可视化：JS（utils/tableColumnResizeEnhancer）在命中区内给 th 加

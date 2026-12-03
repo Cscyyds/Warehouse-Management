@@ -191,9 +191,9 @@
       </el-table-column>
 
       <!-- 操作 -->
-      <el-table-column label="操作" :width="global_opt_width" align="center" fixed="right">
+      <el-table-column class-name="wms-table-actions" label="操作" :width="Math.max(300, Number(global_opt_width) || 0)" align="center" fixed="right">
         <template #default="{ row, $index }">
-          <el-tooltip :content="deleteTip(row)" placement="top">
+          <TableRowActions><el-tooltip :content="deleteTip(row)" placement="top">
             <el-button
               text
               size="small"
@@ -202,7 +202,7 @@
               :disabled="!canDelete(row)"
               @click="handleDelete($index)"
             />
-          </el-tooltip>
+          </el-tooltip></TableRowActions>
         </template>
       </el-table-column>
     </el-table>

@@ -57,8 +57,8 @@
       <el-table-column prop="bill_no" label="单据编号" min-width="170" />
       <el-table-column prop="bill_date" label="单据日期" width="125" />
       <el-table-column prop="warehouse_status_name" label="仓库状态" width="130" />
-      <el-table-column label="操作" width="80">
-        <template #default="{ row }"><el-button link type="primary" @click="chooseSource(row)">选择</el-button></template>
+      <el-table-column class-name="wms-table-actions" label="操作" width="300">
+        <template #default="{ row }"><TableRowActions><el-button link type="primary" @click="chooseSource(row)">选择</el-button></TableRowActions></template>
       </el-table-column>
     </el-table>
     <el-pagination v-if="sourceTotal > sourceSize" v-model:current-page="sourcePage" :page-size="sourceSize"

@@ -19,6 +19,7 @@ const blockSize = 50, imageSize = 12
 const blocks = ref<NonNullable<Preview['blocks']>>([])
 const pictures = ref<{ key: string; url: string; label: string }[]>([])
 const actualChunks = ref<Chunk[] | null>(null)
+const preparedView = ref(false)
 const typeDialogOpen = ref(false)
 const indexedContentType = ref('')
 const baseChunks = ref<Chunk[]>([])
@@ -47,7 +48,16 @@ async function refreshTypedChunks(type: api.ContentType) {
 }
 
 function back() {
-  void router.push({ name: 'DataPlatformDemo', query: { previewDoc: docId, previewStep: String(route.query.step || '1') } })
+  // Refreshing the preview must still allow an explicit return to its import step.
+  try {
+    const draft = JSON.parse(sessionStorage.getItem('data-platform-preview-draft') || 'null')
+    sessionStorage.setItem('data-platform-preview-draft', JSON.stringify({
+      ...(draft?.selectedId === docId ? draft : {}), selectedId: docId,
+      step: Number(route.query.step || '1'), flowVersion: route.query.flow === '2' ? 2 : 1,
+      pageOrigin: performance.timeOrigin,
+    }))
+  } catch { /* The workspace remains usable when session storage is unavailable. */ }
+  void router.push({ name: 'DataPlatformDemo', query: { previewDoc: docId, previewStep: String(route.query.step || '1'), ...(route.query.flow === '2' ? { previewFlow: '2' } : {}) } })
 }
 function originLabel(origin?: Record<string, unknown>) {
   if (!origin) return ''
@@ -95,7 +105,16 @@ onMounted(async () => {
     if (disposed) return
     preview.value = result
     blocks.value = result.blocks || []
-    if (result.document.status === 'indexed' && result.document.process_job_id) {
+    if (typeof route.query.preparedJob === 'string') {
+      const job = await api.request<api.ServerJob>(`/jobs/${route.query.preparedJob}`, {}, controller.signal)
+      if (job.document_id !== docId || job.kind !== 'prepare' || job.status !== 'done') throw new Error('待入库预览不可用，请返回重新生成')
+      const prepared = await api.request<ProcessResult>(`/jobs/${job.id}/result`, {}, controller.signal)
+      if (disposed) return
+      actualChunks.value = prepared.chunks.map(chunk => ({ ...chunk, sourceId: docId, sourceName: result.document.name }))
+      indexedContentType.value = (prepared as ProcessResult & { content_type?: string }).content_type || ''
+      preparedView.value = true
+    }
+    if (!preparedView.value && result.document.status === 'indexed' && result.document.process_job_id) {
       try {
         const processed = await api.request<ProcessResult>(`/jobs/${result.document.process_job_id}/result`, {}, controller.signal)
         if (!disposed) {
@@ -143,10 +162,10 @@ onBeforeUnmount(() => {
         </section>
         <div v-if="error" class="full-preview-error" role="alert">{{ error }}</div>
         <p v-if="preview.image_selection" class="full-preview-note">图片资产共 {{ preview.image_selection.asset_occurrences }} 处（去重后 {{ preview.image_selection.unique_assets }} 张），图片增强将处理其中 {{ preview.image_selection.selected_unique }} 张局部配图。整页图仅供预览，扫描正文在解析阶段完成识别；不会再次整页分析。</p>
-        <div class="full-preview-type-action"><button type="button" @click="typeDialogOpen = true">修改内容类型</button><span>已选择的类型用于当前切片预览。</span></div>
+        <div v-if="!preparedView" class="full-preview-type-action"><button type="button" @click="typeDialogOpen = true">修改内容类型</button><span>已选择的类型用于当前切片预览。</span></div>
         <ContentTypeDialog v-if="typeDialogOpen" :doc-id="docId" :name="preview.document.name" @close="typeDialogOpen = false" @saved="type => { typeDialogOpen = false; refreshTypedChunks(type) }" />
         <nav class="full-preview-tabs" aria-label="预览内容">
-          <button :class="{ active: tab === 'chunks' }" @click="tab = 'chunks'">{{ actualChunks ? '入库分块' : '预计分块' }} <span>{{ chunks.length }}</span></button>
+          <button :class="{ active: tab === 'chunks' }" @click="tab = 'chunks'">{{ preparedView ? '待入库分块' : actualChunks ? '入库分块' : '基础分块' }} <span>{{ chunks.length }}</span></button>
           <button :class="{ active: tab === 'parsed' }" @click="tab = 'parsed'">解析内容 <span>{{ totalBlocks }}</span></button>
           <button :class="{ active: tab === 'images' }" @click="tab = 'images'">图片 <span>{{ totalImages }}</span></button>
         </nav>
@@ -164,7 +183,7 @@ onBeforeUnmount(() => {
           </div>
         </section>
         <section v-else-if="tab === 'images'" class="full-preview-list"><div class="full-preview-list-head"><h2>提取的图片</h2><span>共 {{ totalImages }} 张，按页加载</span></div><div v-if="pictures.length" class="full-preview-images"><figure v-for="picture in pictures" :key="picture.key"><img :src="picture.url" :alt="picture.label" loading="lazy" /><figcaption>{{ picture.label }}</figcaption></figure></div><p v-else class="full-preview-empty">{{ busy ? '正在加载图片…' : '没有可展示的图片。' }}</p><div v-if="totalImages" class="full-preview-pager"><button :disabled="busy || imagePage <= 1" @click="loadImages(imagePage - 1)">上一组</button><span>{{ imagePage }} / {{ imagePages }}</span><button :disabled="busy || imagePage >= imagePages" @click="loadImages(imagePage + 1)">下一组</button></div></section>
-        <ChunkInspection v-else-if="tab === 'chunks'" :chunks="chunks" :actual="actualChunks !== null" class="full-preview-list" />
+        <ChunkInspection v-else-if="tab === 'chunks'" :chunks="chunks" :actual="actualChunks !== null" :prepared="preparedView" class="full-preview-list" />
       </template>
     </main>
   </div>

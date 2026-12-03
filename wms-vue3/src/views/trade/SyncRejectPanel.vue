@@ -76,9 +76,9 @@
         <template #default="{ row }">{{ row.round_id ?? '-' }}</template>
       </el-table-column>
       <el-table-column prop="created_at" label="最近被拒时间" width="160" sortable="custom" />
-      <el-table-column label="操作" width="130" fixed="right">
+      <el-table-column class-name="wms-table-actions" label="操作" width="300" fixed="right">
         <template #default="{ row }">
-          <el-button link type="primary" size="small" @click="openDetail(row)">详情</el-button>
+          <TableRowActions><el-button link type="primary" size="small" @click="openDetail(row)">详情</el-button>
           <el-button
             v-perm="retryPerm"
             link
@@ -86,7 +86,7 @@
             size="small"
             :disabled="retryCooldown || retryingIds.has(row.erp_bill_no)"
             @click="handleRetryOne(row)"
-          >重试</el-button>
+          >重试</el-button></TableRowActions>
         </template>
       </el-table-column>
       <template #empty>暂无失败记录 —— 被拒单据重试成功后会自动从这里清除</template>

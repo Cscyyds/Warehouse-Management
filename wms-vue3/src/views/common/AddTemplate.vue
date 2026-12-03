@@ -427,9 +427,9 @@
                                 <PurchaseReturnDeductionStatus :row="row" :editable="canMutateTable(field.key)" @select="openDeductionDialog(row)" />
                               </template>
                             </el-table-column>
-                            <el-table-column fixed="right" v-if="canMutateTable(field.key)" label="操作" :width="global_opt_width" align="center">
+                            <el-table-column class-name="wms-table-actions" fixed="right" v-if="canMutateTable(field.key)" label="操作" :width="Math.max(300, Number(global_opt_width) || 0)" align="center">
                               <template #default="{ row, $index }">
-                                <el-button text type="danger" size="small" :icon="Delete" @click="removeDynamicRow(field.key, $index)" />
+                                <TableRowActions><el-button text type="danger" size="small" :icon="Delete" @click="removeDynamicRow(field.key, $index)" /></TableRowActions>
                               </template>
                             </el-table-column>
                           </el-table>

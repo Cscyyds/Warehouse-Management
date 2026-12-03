@@ -2,6 +2,7 @@ import { installDetailTableKeyboard } from '@/utils/detailTableInteraction'
 import { setErrorDialogAppContext, showErrorDialog } from '@/utils/errorFeedback'
 import { createApp } from 'vue'
 import App from './App.vue'
+import TableRowActions from '@/components/TableRowActions'
 import { createPinia } from 'pinia'
 import router from './router'
 import ElementPlus from 'element-plus'
@@ -16,6 +17,7 @@ import { vPerm } from '@/directives/perm'
 import { onSessionExpired } from '@/utils/session'
 
 const app = createApp(App)
+app.component('TableRowActions', TableRowActions)
 setErrorDialogAppContext(app._context)
 
 for (const [key, component] of Object.entries(ElementPlusIconsVue)) {

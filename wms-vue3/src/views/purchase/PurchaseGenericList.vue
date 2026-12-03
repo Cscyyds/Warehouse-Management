@@ -141,21 +141,30 @@
           :sortable="column.sortable ? 'custom' : false"
           show-overflow-tooltip
         >
+          <template #header>
+            <el-tooltip v-if="column.headerTip || column.pendingAmount" :content="column.headerTip || PENDING_AMOUNT_HEADER_TIP" placement="top">
+              <span>{{ column.label }} ⓘ</span>
+            </el-tooltip>
+            <span v-else>{{ column.label }}</span>
+          </template>
           <template #default="{ row }">
             <!-- 单号 link 绑 detail（与操作列的 update 分开，无编辑权仍可查看） -->
             <span v-if="column.link && !isEmpty(row[column.key])" v-perm="scene.permEndpoints?.detail" class="cell-link" @click="handleEdit(row)">{{ formatDisplayValue(column.key, row[column.key]) }}</span>
             <el-tag v-else-if="column.tag" :type="getTagType(row[column.key], column.key)" size="small">
               {{ formatCell(row[column.key], column.enum) }}
             </el-tag>
+            <PendingDocumentAmount v-else-if="column.pendingAmount" :value="row[column.key]" :audit-status="type === 'order' ? row.is_audited : row.audit_status" />
+            <span v-else-if="column.compute" class="table-cell-text" :class="{ 'cell-empty': column.compute(row) === '-' }">{{ column.compute(row) }}</span>
+            <span v-else-if="column.optionalAmount" class="table-cell-text" :class="{ 'cell-empty': formatDocumentAmount(row[column.key]) === '-' }">{{ formatDocumentAmount(row[column.key]) }}</span>
             <span v-else-if="column.money" class="table-cell-text">{{ formatMoney(row[column.key]) }}</span>
             <span v-else class="table-cell-text" :class="{ 'cell-empty': isEmpty(column.enum ? (column.enum[String(row[column.key])] ?? row[column.key]) : row[column.key]) }">{{ column.enum ? (column.enum[String(row[column.key])] ?? formatDisplayValue(column.key, row[column.key])) : formatDisplayValue(column.key, row[column.key]) }}</span>
           </template>
         </el-table-column>
         <!-- 操作列：天心模式下单据族场景无任何行内写操作（编辑/删除 + 下拉项全是写），整列隐藏，
              避免留下空列或"点进去撞 403"的入口；查看明细仍走单号链接（只读态） -->
-        <el-table-column v-if="canWrite && scene.showOperations" label="操作" :width="type === 'order' ? 260 : global_opt_width" fixed="right" align="center">
+        <el-table-column class-name="wms-table-actions" v-if="canWrite && scene.showOperations" label="操作" :width="Math.max(300, Number(type === 'order' ? 260 : global_opt_width) || 0)" fixed="right" align="center">
           <template #default="{ row }">
-            <div class="row-actions">
+            <TableRowActions><div class="row-actions">
               <el-button v-perm="scene.permEndpoints?.update" link type="primary" size="small" @click="handleEdit(row)">编辑</el-button>
               <!-- 采购明细单 PDF：仅采购订单场景有该接口，逐单下载 -->
               <el-tooltip v-if="type === 'order'" :disabled="!pdfBlockReason" :content="pdfBlockReason">
@@ -191,7 +200,7 @@
                   </el-dropdown-menu>
                 </template>
               </el-dropdown>
-            </div>
+            </div></TableRowActions>
           </template>
         </el-table-column>
       </el-table>
@@ -259,6 +268,9 @@ import { ElMessage } from 'element-plus'
 import { Plus, Printer, Check, Van, Back, Upload, MagicStick } from '@element-plus/icons-vue'
 import { z } from 'zod'
 import ListTemplate from '@/views/common/ListTemplate.vue'
+import PendingDocumentAmount from '@/components/PendingDocumentAmount.vue'
+import { formatDocumentAmount, formatPendingDocumentAmount, PENDING_AMOUNT_HEADER_TIP } from '@/utils/pendingDocumentAmount'
+import { salesReturnRefundTotal as calculateReturnTotal } from '@/utils/salesReturnRefund'
 import { useTableSkeleton } from '@/composables/useTableSkeleton'
 import BatchImportDialog from '@/views/common/BatchImportDialog.vue'
 import WarehouseReturnDialog from './WarehouseReturnDialog.vue'
@@ -345,6 +357,11 @@ interface ColumnConfig {
   width?: number
   minWidth?: number
   money?: boolean
+  pendingAmount?: boolean
+  optionalAmount?: boolean
+  headerTip?: string
+  compute?: (row: Record<string, any>) => string
+  dependsOn?: string[]
   tag?: boolean
   sortable?: boolean
   /** 枚举映射：原始值 → 显示文本 */
@@ -507,7 +524,10 @@ const orderColumns: ColumnConfig[] = [
   { key: 'payment_method', label: '付款方式', width: 100, sortable: true },
   { key: 'rounding_amount', label: '抹零金额', width: 100, money: true },
   { key: 'order_amount', label: '订单金额', width: 110, money: true },
+  { key: 'use_gift_amount', label: '使用赠送金额', width: 140, money: true },
+  { key: 'use_prepayment_amount', label: '使用预付款', width: 130, money: true },
   { key: 'payable_amount', label: '应付金额', width: 110, money: true, sortable: true },
+  { key: 'pending_payable_amount', label: '待付金额', width: 130, money: true, pendingAmount: true },
   { key: 'is_audited', label: '审核状态', width: 100, tag: true, sortable: true, enum: { '0': '待审核', '1': '已审核', '2': '反审核', '3': '审核失败' } },
   { key: 'purchase_status', label: '采购状态', width: 100, tag: true, enum: { '0': '未采购', '1': '已采购' } },
   { key: 'remark', label: '备注', minWidth: 140 },
@@ -522,7 +542,18 @@ const returnColumns: ColumnConfig[] = [
   { key: 'audit_status', label: '审核状态', width: 100, tag: true, sortable: true, enum: { '0': '待审核', '1': '审核通过', '2': '已反审核', '3': '审核失败' } },
   { key: 'settlement_method_display', label: '结算方式', width: 110, sortable: false },
   { key: 'return_address', label: '退货地址', minWidth: 160 },
+  { key: 'return_total_amount', label: '退货总额', width: 120,
+    headerTip: '退货总额 = 退货金额 + 应退预存款 + 应退赠送金额',
+    dependsOn: ['return_amount', 'refund_prepayment_amount', 'refund_gift_amount'],
+    compute: (row) => {
+      // 复用按整数分相加的算法，避免 0.1 + 0.2 的浮点尾差。
+      const total = calculateReturnTotal(row)
+      return total === '-' ? '-' : formatMoney(total)
+    } },
   { key: 'return_amount', label: '退货金额', width: 120, money: true, sortable: true },
+  { key: 'refund_prepayment_amount', label: '应退预存款', width: 130, money: true, optionalAmount: true },
+  { key: 'refund_gift_amount', label: '应退赠送金额', width: 140, money: true, optionalAmount: true },
+  { key: 'remaining_refundable_total', label: '待退金额', width: 130, money: true, pendingAmount: true },
   { key: 'warehouse_status', label: '出库状态', width: 100, tag: true, sortable: false, enum: { '0': '待出库', '1': '已出库' } },
   { key: 'formal_return_date', label: '退货日期', width: 120, sortable: true },
   { key: 'remark', label: '备注', minWidth: 140 },
@@ -816,8 +847,6 @@ const scenes: Record<string, SceneConfig> = {
       { key: 'purchase_price', label: '采购单价', width: 110, money: true, sortable: true },
       { key: 'in_stock_qty', label: '入库数量', width: 110, sortable: true },
       { key: 'actual_in_stock_qty', label: '实际入库数量', width: 120, sortable: true },
-      { key: 'planned_receipt_amount', label: '计划入库金额', width: 130, money: true, sortable: true },
-      { key: 'actual_receipt_amount', label: '实际入库金额', width: 130, money: true, sortable: true },
       { key: 'warehouse_status', label: '入库状态', width: 130, tag: true, sortable: true, enum: inboundWarehouseStatusEnum },
       { key: 'formal_receipt_date', label: '入库日期', width: 120, sortable: true },
       { key: 'created_at', label: '创建时间', width: 160, sortable: true }
@@ -872,8 +901,10 @@ const scene = computed(() => scenes[props.type] || scenes.supplierType)
 const listFieldBinding = computed(() => props.type === 'supplier'
   ? { endpoint: '/tenant-suppliers', root: 'supplier', moneyFields: ['balance', 'credit_limit', 'credit_amount', 'prepayment_amount', 'gift_amount'] }
   : props.type === 'order'
-    ? { endpoint: '/tenant-purchase-orders', root: 'purchase_order', moneyFields: ['order_amount', 'rounding_amount', 'use_prepayment_amount', 'use_gift_amount', 'payable_amount'] }
-    : undefined)
+    ? { endpoint: '/tenant-purchase-orders', root: 'purchase_order', moneyFields: ['order_amount', 'rounding_amount', 'use_prepayment_amount', 'use_gift_amount', 'payable_amount', 'pending_payable_amount'] }
+    : props.type === 'return'
+      ? { endpoint: '/tenant-purchase-returns', root: 'purchase_returns', moneyFields: ['return_amount', 'refund_prepayment_amount', 'refund_gift_amount', 'remaining_refundable_total'] }
+      : undefined)
 const activeSearchFields = computed(() => (scene.value.searchFields || []).filter(field => {
   const value = searchForm[field.key]
   return Array.isArray(value) ? value.some(item => item != null && item !== '') : value != null && value !== ''
@@ -887,10 +918,20 @@ const pdfBlockReason = computed(() => {
   const fields = pdfFields.state.value?.fields.filter(field => field.io_type === 'OUTPUT' && field.restriction_type === 1) || []
   return fields.length ? `当前角色无权限查看${[...new Set(fields.map(field => field.field_label || field.param_name))].join('、')}，无法导出打印` : ''
 })
-const visibleSceneColumns = computed(() => scene.value.columns.filter(column => !listFieldBinding.value || listFields.canView(`${listFieldBinding.value.root}[].${column.key}`)))
+const visibleSceneColumns = computed(() => scene.value.columns.filter(column => !listFieldBinding.value
+  || [column.key, ...(column.dependsOn || [])].every(key => listFields.canView(`${listFieldBinding.value!.root}[].${key}`))))
 const safeExportData = computed(() => {
   const root = listFieldBinding.value?.root
-  return root ? listFields.sanitizeOutput({ [root]: tableData.value })[root] : tableData.value
+  const rows = root ? listFields.sanitizeOutput({ [root]: tableData.value })[root] : tableData.value
+  const amountColumns = visibleSceneColumns.value.filter(column => column.pendingAmount || column.optionalAmount)
+  const computedColumns = visibleSceneColumns.value.filter(column => column.compute)
+  return rows.map((row: Record<string, any>) => ({
+    ...row,
+    ...Object.fromEntries(computedColumns.map(column => [column.key, column.compute!(row)])),
+    ...Object.fromEntries(amountColumns.map(column => [column.key, column.pendingAmount
+      ? formatPendingDocumentAmount(row[column.key], props.type === 'order' ? row.is_audited : row.audit_status)
+      : formatDocumentAmount(row[column.key])])),
+  }))
 })
 
 /* ── 天心模式写入口门 ─────────────────────────────────────────────────────
@@ -1839,6 +1880,9 @@ function getColumnMaxWidth(column: Pick<ColumnConfig, 'key' | 'label'>): number 
 
 function getColumnDisplayValue(column: ColumnConfig, row: Record<string, any>): string {
   if (column.tag) return formatCell(row[column.key], column.enum)
+  if (column.compute) return column.compute(row)
+  if (column.pendingAmount) return formatPendingDocumentAmount(row[column.key], props.type === 'order' ? row.is_audited : row.audit_status)
+  if (column.optionalAmount) return formatDocumentAmount(row[column.key])
   if (column.money) return formatMoney(row[column.key])
   return formatDisplayValue(column.key, row[column.key])
 }

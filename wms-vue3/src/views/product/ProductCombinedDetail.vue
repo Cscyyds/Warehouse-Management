@@ -147,9 +147,9 @@
                 />
               </template>
             </el-table-column>
-            <el-table-column v-if="canEditUnitPrice" label="操作" :width="global_opt_width" align="center">
+            <el-table-column class-name="wms-table-actions" v-if="canEditUnitPrice" label="操作" :width="Math.max(300, Number(global_opt_width) || 0)" align="center">
               <template #default="{ row, $index }">
-                <!-- 未落库的新增行仅从本地移除，不需要"删除绑定"权限；
+                <TableRowActions><!-- 未落库的新增行仅从本地移除，不需要"删除绑定"权限；
                      已落库行解除绑定属于服务端删除操作，按权限收口 -->
                 <el-button
                   v-if="row.__isNew"
@@ -169,7 +169,7 @@
                   size="small"
                   :icon="Delete"
                   @click="handleRemove(row, $index)"
-                />
+                /></TableRowActions>
               </template>
             </el-table-column>
           </el-table>

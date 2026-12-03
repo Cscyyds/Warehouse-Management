@@ -71,12 +71,12 @@
             <el-tag :type="statusTagType(row.status)" size="small">{{ statusLabel(row.status) }}</el-tag>
           </template>
         </el-table-column>
-        <el-table-column label="操作" :width="340" fixed="right" align="center">
+        <el-table-column class-name="wms-table-actions" label="操作" :width="Math.max(300, Number(opt_fukuan_width) || 0)" fixed="right" align="center">
           <template #default="{ row }">
-            <el-button v-perm="'GET /api/v1/tenant-finance/payment-orders/print/pdf'" :loading="printingId === row.payment_order_id" link type="primary" size="small" @click="openPdf(row.payment_order_id, row.payment_no)">打印</el-button>
+            <TableRowActions><el-button v-perm="'GET /api/v1/tenant-finance/payment-orders/print/pdf'" :loading="printingId === row.payment_order_id" link type="primary" size="small" @click="openPdf(row.payment_order_id, row.payment_no)">打印</el-button>
             <el-button v-perm="'POST /api/v1/tenant-finance/payment-orders/update'" link type="primary" size="small" @click="handleEdit(row)">编辑</el-button>
             <el-button v-perm="'GET /api/v1/tenant-finance/payment-orders/detail'" link type="primary" size="small" @click="handleItems(row)">明细</el-button>
-            <el-button v-perm="'POST /api/v1/tenant-finance/payment-orders/void'" link type="warning" size="small" @click="handleVoid(row)" :disabled="row.status === 2">作废</el-button>
+            <el-button v-perm="'POST /api/v1/tenant-finance/payment-orders/void'" link type="warning" size="small" @click="handleVoid(row)" :disabled="row.status === 2">作废</el-button></TableRowActions>
           </template>
         </el-table-column>
       </el-table>

@@ -80,17 +80,22 @@
             <span v-else class="cell-empty">-</span>
           </template>
         </el-table-column>
-        <el-table-column prop="actual_receipt_amount" label="实收金额" width="120" align="right" sortable="custom" show-overflow-tooltip />
+        <el-table-column prop="refund_total_amount" label="实付总额" width="140" align="right" show-overflow-tooltip>
+          <template #default="{ row }">{{ row.refund_total_amount ?? '-' }}</template>
+        </el-table-column>
+        <el-table-column prop="actual_receipt_amount" label="实收余额" width="120" align="right" sortable="custom" show-overflow-tooltip />
+        <el-table-column prop="actual_refund_prepayment" label="退回预存款" width="140" align="right" show-overflow-tooltip />
+        <el-table-column prop="actual_refund_gift_amount" label="退回赠送金额" width="140" align="right" show-overflow-tooltip />
         <el-table-column prop="status" label="状态" width="110" align="center">
           <template #default="{ row }">
             <el-tag :type="statusTagType(row.status)" size="small">{{ statusLabel(row.status) }}</el-tag>
           </template>
         </el-table-column>
-        <el-table-column label="操作" :width="340" fixed="right" align="center">
+        <el-table-column class-name="wms-table-actions" label="操作" :width="Math.max(300, Number(global_opt_width) || 0)" fixed="right" align="center">
           <template #default="{ row }">
-            <el-button v-perm="'GET /api/v1/tenant-finance/other-receipts/print/pdf'" :loading="printingId === row.other_receipt_id" link type="primary" size="small" @click="openPdf(row.other_receipt_id, row.receipt_no)">打印</el-button>
+            <TableRowActions><el-button v-perm="'GET /api/v1/tenant-finance/other-receipts/print/pdf'" :loading="printingId === row.other_receipt_id" link type="primary" size="small" @click="openPdf(row.other_receipt_id, row.receipt_no)">打印</el-button>
             <el-button v-perm="'POST /api/v1/tenant-finance/other-receipts/update'" link type="primary" size="small" @click="handleEdit(row)">编辑</el-button>
-            <el-button v-perm="'POST /api/v1/tenant-finance/other-receipts/void'" link type="warning" size="small" @click="handleVoid(row)" :disabled="row.status === 2">作废</el-button>
+            <el-button v-perm="'POST /api/v1/tenant-finance/other-receipts/void'" link type="warning" size="small" @click="handleVoid(row)" :disabled="row.status === 2">作废</el-button></TableRowActions>
           </template>
         </el-table-column>
       </el-table>
