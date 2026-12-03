@@ -229,7 +229,7 @@ test('设置页使用本地仿真模板预览，不读取真实业务单据，�
   assert.match(page, /previewPdfPrintSettingTemplate/)
   assert.doesNotMatch(page, /pdfPreviewSamples|PdfSampleSelectDialog|printPurchaseOrderPdf|printSalesOrderPdf|printCollectionReceiptPdf/)
   assert.match(readFileSync(new URL('layout/MainLayout.vue', root), 'utf8'), /\/system\/pdf-print-settings/)
-  assert.match(readFileSync(new URL('config/menuPermissionMap.ts', root), 'utf8'), /'打印设置': 'menu_employee'/)
+  assert.match(readFileSync(new URL('config/menuPermissionMap.ts', root), 'utf8'), /'打印模板': 'menu_employee'/)
   assert.match(page, /onBeforeRouteLeave/)
 })
 

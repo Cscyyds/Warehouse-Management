@@ -416,7 +416,7 @@ export const PAGE_PERMS_BY_TITLE: Record<string, PagePermBinding> = {
   '敏感字段权限': { view: SENSITIVE_FIELD_VIEW, deps: [...EMP_ROLE_VIEW], all: [...SENSITIVE_FIELD_VIEW, ...EMP_ROLE_VIEW] },
   '管理员': { view: EMP_ADMIN_VIEW, all: [...EMP_ADMIN_VIEW] },
   '行政区划': { view: EMP_AREA_VIEW, all: [...EMP_AREA_VIEW, ...EMP_AREA_WRITE] },
-  '打印设置': { view: PDF_SETTINGS_VIEW, all: [...PDF_SETTINGS_VIEW] },
+  '打印模板': { view: PDF_SETTINGS_VIEW, all: [...PDF_SETTINGS_VIEW] },
   '访问日志': { view: EMP_OPLOG_VIEW, all: [...EMP_OPLOG_VIEW] },
   '在线用户': { view: EMP_ONLINE_VIEW, all: [...EMP_ONLINE_VIEW] },
   '仪表盘': { view: DASHBOARD_VIEW, all: [...DASHBOARD_VIEW] },

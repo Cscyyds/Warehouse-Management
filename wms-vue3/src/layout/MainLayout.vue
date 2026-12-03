@@ -533,7 +533,7 @@ const sideMenuMap: Record<string, MenuItem[]> = {
       { index: '/system/admin', title: '管理员', icon: 'Avatar' }
     ]},
     { index: 'setting', title: '系统设置', icon: 'Setting', children: [
-      { index: '/system/pdf-print-settings', title: '打印设置', icon: 'Printer' },
+      { index: '/system/pdf-print-settings', title: '打印模板', icon: 'Printer' },
       // { index: '/system/params', title: '参数设置', icon: 'Tools' },
       // { index: '/system/dict', title: '字典管理', icon: 'Collection' },
       { index: '/system/area', title: '行政区划', icon: 'MapLocation' }
