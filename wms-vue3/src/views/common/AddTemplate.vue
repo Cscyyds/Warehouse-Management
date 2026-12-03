@@ -231,6 +231,7 @@
                     <el-input-number
                       v-else-if="field.type === 'number'"
                       v-model="formData[field.key]"
+                      :precision="field.precision"
                       :min="field.min"
                       :max="field.max"
                       :placeholder="field.placeholder"
@@ -253,6 +254,8 @@
                         @click="!isFieldDisabled(field) && (field.dialogType ? openSelectDialog(field.key) : toggleSuffixDropdown(field.key))"
                       >
                         <template #suffix>
+                          <el-button v-if="field.clearable === true && !isFieldDisabled(field) && formData[field.key]"
+                            link size="small" :aria-label="`清空${field.label}`" @click.stop="clearSuffixSelection(field.key)">×</el-button>
                           <el-icon v-if="!isFieldDisabled(field)" class="input-suffix-icon" :size="18" @click.stop="field.dialogType ? openSelectDialog(field.key) : toggleSuffixDropdown(field.key)"><component :is="field.suffixIcon || 'Search'" /></el-icon>
                         </template>
                       </el-input>
@@ -1362,6 +1365,12 @@ function setFormRef(idx: number, el: any) { if (el) formRefs.value[idx] = el }
 
 function toggleSuffixDropdown(key: string) {
   suffixDropdownVisible[key] = !suffixDropdownVisible[key]
+}
+
+function clearSuffixSelection(key: string) {
+  formData[key] = ''
+  formData[key + '_label'] = ''
+  suffixDropdownVisible[key] = false
 }
 
 function onSuffixTreeSelect(key: string, data: any) {

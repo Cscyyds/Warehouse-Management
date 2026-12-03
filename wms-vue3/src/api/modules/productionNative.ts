@@ -66,6 +66,9 @@ export interface NativeHeaderRow {
   audit_at?: string
   audit_remark?: string
   allowed_actions?: NativeAllowedActions
+  blocked_reasons?: Record<string, string>
+  blocked_reason_messages?: Record<string, string>
+  blocked_reasons_messages?: Record<string, string>
   remark?: string | null
   [key: string]: unknown
 }

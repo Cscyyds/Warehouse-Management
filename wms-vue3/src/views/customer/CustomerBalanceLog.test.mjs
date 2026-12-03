@@ -87,3 +87,10 @@ test('请求失败后关闭加载状态', async () => {
   await assert.rejects(h.run(), /request failed/)
   assert.equal(h.loading.value, false)
 })
+
+
+test('概况仅展示所属租户名称，不拼接租户编码', async () => {
+  const h = harness()
+  await h.run()
+  assert.equal(h.tenantInfo.value, '测试租户')
+})

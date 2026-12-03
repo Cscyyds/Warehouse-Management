@@ -224,10 +224,10 @@ export function toFormData(data: Record<string, unknown>): URLSearchParams {
 }
 
 /** 将对象转为 multipart/form-data（FormData），过滤 undefined/null/空串，支持文件数组 */
-export function toMultipart(data: Record<string, unknown>): FormData {
+export function toMultipart(data: Record<string, unknown>, options: { preserveEmptyStrings?: boolean } = {}): FormData {
   const formData = new FormData()
   Object.entries(data).forEach(([key, value]) => {
-    if (value === undefined || value === null || value === '') return
+    if (value === undefined || value === null || (value === '' && !options.preserveEmptyStrings)) return
     if (Array.isArray(value) && value.length > 0 && value[0] instanceof File) {
       // 文件数组：images[]
       value.forEach((file) => formData.append(key, file))

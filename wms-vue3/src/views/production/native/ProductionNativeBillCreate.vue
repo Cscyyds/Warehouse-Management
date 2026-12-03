@@ -213,10 +213,10 @@ async function save() {
   if (error.value) return
   const payload = {
     bill_date: billDate.value,
-    remark: remark.value.trim() || undefined,
+    remark: remark.value.trim(),
     items: draftPayload(drafts.value, isReturn, docKey === 'production-picking'),
-    source_picking_id: source.value?.bill_id,
-    expected_source_version: currentPreview.value?.source_version,
+    ...(isReturn ? { source_picking_id: source.value!.bill_id,
+      expected_source_version: currentPreview.value!.source_version } : {}),
   }
   saving.value = true
   try {

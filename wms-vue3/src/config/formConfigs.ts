@@ -98,6 +98,7 @@ export interface FieldConfig {
   label: string
   type: FieldType
   placeholder?: string
+  precision?: number
   requiredInEdit?: boolean
   required?: boolean
   /** 必填展示标记；不改变既有校验、默认值和提交行为。 */
@@ -1811,8 +1812,8 @@ const formConfigMap: Record<string, SceneConfig> = {
           { key: 'is_monthly_settlement', label: '是否月结', type: 'radio', requiredMark: true, defaultValue: 0, options: [
             { label: '是', value: 1 }, { label: '否', value: 0 }
           ], span: 8 },
-          { key: 'credit_amount', label: '授信额度', type: 'number', requiredMark: true, defaultValue: 0, span: 8, disabled: true },
-          { key: 'gift_amount', label: '赠送金额', type: 'number', defaultValue: 0, span: 8, disabled: true },
+          { key: 'credit_amount', label: '授信额度', type: 'number', precision: 2, requiredMark: true, min: 0, rules: [{ transform: (value: any) => value == null || value === '' ? value : Number(value), type: 'number', min: 0, message: '金额不得小于0', trigger: [] }], defaultValue: 0, span: 8, disabledInEdit: true },
+          { key: 'gift_amount', label: '赠送金额', type: 'number', precision: 2, min: 0, rules: [{ transform: (value: any) => value == null || value === '' ? value : Number(value), type: 'number', min: 0, message: '金额不得小于0', trigger: [] }], defaultValue: 0, span: 8, disabledInEdit: true },
           { key: 'monthly_days', requiredMark: (data) => Number(data.is_monthly_settlement) === 1, label: '月结时长(天)', type: 'number', defaultValue: 0, span: 8 },
           { key: 'settlement_day', requiredMark: (data) => Number(data.is_monthly_settlement) === 1, label: '结算日', type: 'number', defaultValue: 0, span: 8 },
           { key: 'status', label: '状态', type: 'radio', defaultValue: 1, options: [
@@ -1877,7 +1878,9 @@ const formConfigMap: Record<string, SceneConfig> = {
           { key: 'contact_phone', label: '负责人电话', type: 'input', requiredMark: true, placeholder: '请输入负责人电话', span: 8 },
           { key: 'customer_type_id', label: '客户类型', type: 'select', requiredMark: true, placeholder: '请选择客户类型', options: [], span: 8, loadOptions: async () => { try { const res = await getCustomerTypeList({ page: 1 }); return res.data.customer_type.map((t: any) => ({ label: t.type_name, value: t.customer_type_id })) } catch { return [] } } },
           { key: 'region_id', label: '所属区域', type: 'select', requiredMark: true, placeholder: '请选择所属区域', options: [], span: 8, loadOptions: async () => { try { const res = await getCustomerRegionList({ page: 1 }); return res.data.region.map((r: any) => ({ label: r.region_name, value: r.region_id })) } catch { return [] } } },
-          { key: 'customer_scale', label: '客户规模', type: 'input', placeholder: '请输入客户规模', span: 8 },
+          { key: 'customer_scale', label: '客户规模', type: 'select', placeholder: '请选择客户规模', options: [
+            { label: '大型', value: '大型' }, { label: '中型', value: '中型' }, { label: '小型', value: '小型' }
+          ], span: 8 },
           { key: 'remark', label: '备注', type: 'textarea', placeholder: '请输入备注', rows: 3, span: 24 }
         ]
       }
@@ -1905,8 +1908,8 @@ const formConfigMap: Record<string, SceneConfig> = {
       salesman_user_id: data.salesman_user_id || '',
       visit_plan: data.visit_plan || '',
       status: 1,
-      visit_time: data.visit_time || undefined,
-      remark: data.remark || undefined,
+      visit_time: data.visit_time || '',
+      remark: data.remark || '',
     }),
     submitUpdate: (id, data) => updateVisitTask({
       visit_task_id: id,
@@ -1918,8 +1921,8 @@ const formConfigMap: Record<string, SceneConfig> = {
       salesman_user_id: data.salesman_user_id || '',
       visit_plan: data.visit_plan || '',
       status: data.status === '' || data.status === undefined ? 1 : Number(data.status),
-      visit_time: data.visit_time || undefined,
-      remark: data.remark || undefined,
+      visit_time: data.visit_time || '',
+      remark: data.remark || '',
     }),
     tabs: [
       {
@@ -1927,18 +1930,18 @@ const formConfigMap: Record<string, SceneConfig> = {
         fields: [
           { key: 'section-base', label: '拜访信息', type: 'section', span: 24 },
           { key: 'customer_name', label: '客户', type: 'input', required: true, disabledInEdit: true, placeholder: '客户名称', span: 8 },
-          { key: 'contact_name', label: '联系人', type: 'input', requiredMark: true, placeholder: '请输入联系人', span: 8 },
-          { key: 'contact_phone', label: '电话', type: 'input', requiredMark: true, placeholder: '请输入联系电话', span: 8 },
-          { key: 'visit_address', label: '拜访地址', type: 'input', requiredMark: true, placeholder: '请输入拜访地址', span: 8 },
-          { key: 'task_type', label: '任务类型', type: 'select', requiredMark: true, placeholder: '请选择任务类型', options: [
+          { key: 'contact_name', rules: [{ type: 'string', whitespace: true, message: '请填写有效内容', trigger: [] }], label: '联系人', type: 'input', required: true, placeholder: '请输入联系人', span: 8 },
+          { key: 'contact_phone', rules: [{ type: 'string', whitespace: true, message: '请填写有效内容', trigger: [] }], label: '电话', type: 'input', required: true, placeholder: '请输入联系电话', span: 8 },
+          { key: 'visit_address', rules: [{ type: 'string', whitespace: true, message: '请填写有效内容', trigger: [] }], label: '拜访地址', type: 'input', required: true, placeholder: '请输入拜访地址', span: 8 },
+          { key: 'task_type', label: '任务类型', type: 'select', required: true, placeholder: '请选择任务类型', options: [
             { label: '上门拜访', value: '上门拜访' },
             { label: '电话回访', value: '电话回访' },
             { label: '视频会议', value: '视频会议' },
             { label: '其他', value: '其他' }
           ], span: 8 },
-          { key: 'salesman_user_id', label: '销售员', type: 'input-suffix', requiredMark: true, dialogType: 'employee', labelKey: 'salesman_user_name', placeholder: '请选择销售员', span: 8 },
-          { key: 'visit_time', label: '拜访时间', type: 'date', requiredMark: true, placeholder: '请选择拜访时间', span: 8 },
-          { key: 'visit_plan', label: '拜访计划', type: 'textarea', requiredMark: true, placeholder: '请输入拜访计划', rows: 3, span: 24 },
+          { key: 'salesman_user_id', label: '销售员', type: 'input-suffix', required: true, dialogType: 'employee', labelKey: 'salesman_user_name', placeholder: '请选择销售员', span: 8 },
+          { key: 'visit_time', label: '拜访时间', type: 'date', required: true, placeholder: '请选择拜访时间', span: 8 },
+          { key: 'visit_plan', rules: [{ type: 'string', whitespace: true, message: '请填写有效内容', trigger: [] }], label: '拜访计划', type: 'textarea', required: true, placeholder: '请输入拜访计划', rows: 3, span: 24 },
           { key: 'remark', label: '备注', type: 'textarea', placeholder: '请输入备注', rows: 3, span: 24 }
         ]
       }
@@ -1966,11 +1969,11 @@ const formConfigMap: Record<string, SceneConfig> = {
         fields: [
           { key: 'name', label: '类别名称', type: 'input', required: true, placeholder: '请输入类别名称', span: 8 },
           // 业务规则：上级类别只在新增时确定，事后调整层级请走「新增子类 + 删除原类」而不是原地改父级。
-          { key: 'parent_id', label: '上级产品类别', type: 'input-suffix', placeholder: '请选择上级产品类别（无则留空）', span: 8, suffixIcon: 'ArrowDown', disabledInEdit: true, editDisplayText: '-', hint: '上级产品类别仅在新增时指定，创建后不可修改', labelKey: 'parent_name', loadTreeData: async () => { try { const res = await getProductCategoryTree(); return res.data } catch { const cached = sessionStorage.getItem('treeCache:productCategory'); return cached ? JSON.parse(cached) : [] } } },
+          { key: 'parent_id', label: '上级产品类别', type: 'input-suffix', placeholder: '请选择上级产品类别（无则留空）', span: 8, suffixIcon: 'ArrowDown', clearable: true, disabledInEdit: true, hint: '上级产品类别仅在新增时指定，创建后不可修改', labelKey: 'parent_name', loadTreeData: async () => { try { const res = await getProductCategoryTree(); return res.data } catch { const cached = sessionStorage.getItem('treeCache:productCategory'); return cached ? JSON.parse(cached) : [] } } },
           { key: 'sort_no', label: '排序号', type: 'number', defaultValue: 0, span: 8 },
           // 外部分类号（天心中类代号 IDX1）：产品同步按此匹配分类；同租户活跃分类唯一，
           // 传空字符串=清除（后端 update 语义）。选填——非天心租户不填不影响既有功能。
-          { key: 'external_code', label: '外部分类号', type: 'input', placeholder: '天心中类代号（IDX1），可留空', span: 8, hint: '用于天心产品同步匹配分类；同一租户内不可重复，留空表示不映射' },
+          { key: 'external_code', label: '外部分类号', type: 'input', placeholder: '请输入外部分类号（选填）', span: 8 },
           { key: 'status', label: '状态', type: 'radio', defaultValue: 1, options: [
             { label: '启用', value: 1 }, { label: '禁用', value: 0 }
           ], span: 8 },
@@ -3376,8 +3379,8 @@ const formConfigMap: Record<string, SceneConfig> = {
           { key: 'purchaser_user_id', label: '采购员', type: 'input-suffix', required: true, placeholder: '请选择采购员', span: 8, suffixIcon: 'Search', dialogType: 'employee', labelKey: 'purchaser_user_name' },
           { key: 'remark', label: '备注信息', type: 'textarea', placeholder: '请输入备注信息', rows: 3, span: 24 },
           { key: 'section-balance', label: '余额初始化', type: 'section', span: 24 },
-          { key: 'credit_amount', label: '授信额度', type: 'number', required: true, min: 0, rules: [{ transform: (value: any) => value == null || value === '' ? value : Number(value), type: 'number', min: 0, message: '金额不得小于0', trigger: [] }], defaultValue: 0, disabledInEdit: true, placeholder: '初始授信额度，不得为负', span: 8 },
-          { key: 'gift_amount', label: '赠送金额', type: 'number', required: true, min: 0, rules: [{ transform: (value: any) => value == null || value === '' ? value : Number(value), type: 'number', min: 0, message: '金额不得小于0', trigger: [] }], defaultValue: 0, disabledInEdit: true, placeholder: '初始赠送金额，不得为负', span: 8 },
+          { key: 'credit_amount', label: '授信额度', type: 'number', precision: 2, required: true, min: 0, rules: [{ transform: (value: any) => value == null || value === '' ? value : Number(value), type: 'number', precision: 2, min: 0, message: '金额不得小于0', trigger: [] }], defaultValue: 0, disabledInEdit: true, placeholder: '初始授信额度，不得为负', span: 8 },
+          { key: 'gift_amount', label: '赠送金额', type: 'number', precision: 2, required: true, min: 0, rules: [{ transform: (value: any) => value == null || value === '' ? value : Number(value), type: 'number', precision: 2, min: 0, message: '金额不得小于0', trigger: [] }], defaultValue: 0, disabledInEdit: true, placeholder: '初始赠送金额，不得为负', span: 8 },
           { key: 'section-media', label: '媒体附件', type: 'section', span: 24 },
           { key: 'images', label: '供应商图片', type: 'image-upload', maxImages: 5, span: 24, onDeleteRemote: async (file, editId) => { await deleteSupplierImages(editId, [file.url]) } },
           { key: 'attachments', label: '供应商附件', type: 'file-upload', maxFiles: 5, span: 24, onDeleteRemote: async (file, editId) => { await deleteSupplierAttachments(editId, [file.url]) } }

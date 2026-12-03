@@ -59,13 +59,14 @@
 </template>
 
 <script setup lang="ts">
+import { nativeActionBlocker } from '@/utils/nativeActionBlocker'
 import { showErrorDialog } from '@/utils/errorFeedback'
 import { onActivated, onMounted, ref, shallowRef } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { Plus, Refresh } from '@element-plus/icons-vue'
 import ListTemplate from '@/views/common/ListTemplate.vue'
-import { listNativeBills, searchNativeBills, type NativeDocKey, type NativeHeaderRow, type NativeListQuery, type NativeSearchCondition } from '@/api/modules/productionNative'
+import { getNativeBillDetail, listNativeBills, searchNativeBills, type NativeDocKey, type NativeHeaderRow, type NativeListQuery, type NativeSearchCondition } from '@/api/modules/productionNative'
 import { BATCH_BILL_ACTION_LABELS, BILL_ACTIONS, canRunBillAction, nativeBillColumns, nativeBillPath, nativePermission, type BatchBillAction, type BillAction } from '@/config/productionNativeDocConfig'
 import BillActionDialog from './components/BillActionDialog.vue'
 import BatchBillActionDialog from './components/BatchBillActionDialog.vue'
@@ -170,7 +171,7 @@ function refreshStaleAction() {
   showErrorDialog('单据已更新，请确认最新状态后重新操作')
 }
 
-function selectBatchAction(action: BatchBillAction) {
+async function selectBatchAction(action: BatchBillAction) {
   if (!selectedRows.value.length) return
   if (selectedRows.value.length > 100) {
     showErrorDialog('单次最多操作 100 张单据，请调整选择')
@@ -178,7 +179,17 @@ function selectBatchAction(action: BatchBillAction) {
   }
   const invalid = selectedRows.value.filter(row => !canRunBillAction(action, row))
   if (invalid.length) {
-    showErrorDialog(`以下单据当前状态不允许${BATCH_BILL_ACTION_LABELS[action]}：${invalid.map(row => row.bill_no).join('、')}。`)
+    const details = await Promise.all(invalid.map(async row => {
+      let message = nativeActionBlocker(row, action)
+      if (action === 'send' || !message) {
+        try {
+          const { data } = await getNativeBillDetail(docKey, row.bill_id, { silent: true })
+          message = nativeActionBlocker(data, action) || message
+        } catch { /* Keep a readable fallback when detail retrieval fails. */ }
+      }
+      return `${row.bill_no}：${message || '暂时无法获取具体原因，请刷新列表后重试'}`
+    }))
+    showErrorDialog(`${BATCH_BILL_ACTION_LABELS[action]}失败`, { details })
     return
   }
   batchTargets.value = [...selectedRows.value]

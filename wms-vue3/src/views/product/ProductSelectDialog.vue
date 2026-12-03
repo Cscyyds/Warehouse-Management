@@ -33,7 +33,7 @@
     <el-table
       border
       ref="tableRef"
-      :data="rawList"
+      :data="visibleProducts"
       size="small"
       row-key="product_id"
       style="width:100%"
@@ -141,6 +141,8 @@ const props = defineProps<{
    * 不传时行为与之前完全一致（全部可选）。
    */
   excludeIds?: string[]
+  /** 从列表隐藏的产品ID，同时禁止历史勾选回传。 */
+  hiddenIds?: string[]
   productType?: string
 }>()
 const emit = defineEmits<{
@@ -183,9 +185,12 @@ const multiple = computed(() => !!props.multiple)
 /** 需排除（不可勾选）的产品ID集合，见 props.excludeIds */
 const excludedIdSet = computed<Set<string>>(() => new Set((props.excludeIds || []).map(String)))
 
+const hiddenIdSet = computed<Set<string>>(() => new Set((props.hiddenIds || []).map(String)))
+const visibleProducts = computed(() => rawList.value.filter(row => !hiddenIdSet.value.has(String(row.product_id))))
+
 /** 该行是否可勾选：被 excludeIds 命中时禁用勾选框（el-table selection 列的 selectable 回调） */
 function isRowSelectable(row: ProductItem): boolean {
-  return !excludedIdSet.value.has(String(row.product_id)) && (!props.productType || row.product_type === props.productType)
+  return !hiddenIdSet.value.has(String(row.product_id)) && !excludedIdSet.value.has(String(row.product_id)) && (!props.productType || row.product_type === props.productType)
 }
 
 /** 被排除的行加弱化样式，配合名称后的「已绑定」标记说明原因 */

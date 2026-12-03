@@ -189,7 +189,9 @@ function handleReset() {
 }
 
 async function handleSubmit() {
-  await formRef.value?.validate()
+  // 校验失败由表单展示字段提示，避免异常冒泡到页面错误边界。
+  const valid = await formRef.value?.validate().catch(() => false)
+  if (!valid) return
   submitting.value = true
   try {
     const images = imageFileList.value
