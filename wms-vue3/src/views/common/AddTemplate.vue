@@ -374,6 +374,7 @@
                           :can-add-order="canMutateTable(field.key) && showOrderAddBtn(field.key)"
                           :can-add-no-order="showNoOrderAddBtn(field.key)"
                           :order-warehouse-status="Number((formData as any).warehouse_status || 0)"
+                          :return-method="formData.return_method || ''"
                           @add="addDynamicRow(field.key, field)"
                           @add-no-order="openNoOrderProductDialog(field.key, field)"
                           @remove="(idx: number) => removeDynamicRow(field.key, idx)"
@@ -523,7 +524,7 @@
       />
       <ProductUnitSelectDialog v-model="tableDialogVisible.unit" @confirm="onProductUnitConfirm" />
       <PendingReceiptSelectDialog v-model="tableDialogVisible.pendingReceipt" :supplier-id="formData.supplier_id || ''" @confirm="onPendingReceiptConfirm" />
-      <PendingReturnSelectDialog v-model="tableDialogVisible.pendingReturn" :supplier-id="formData.supplier_id || ''" @confirm="onPendingReturnConfirm" />
+      <PendingReturnSelectDialog v-model="tableDialogVisible.pendingReturn" :supplier-id="formData.supplier_id || ''" :return-method="formData.payment_method || ''" @confirm="onPendingReturnConfirm" />
       <UnpaidOrderSelectDialog v-model="tableDialogVisible.unpaidOrder" :supplier-id="formData.supplier_id || ''" :exclude-order-ids="getExistingUnpaidOrderIds()" @confirmMultiple="onUnpaidOrdersConfirm" />
       <!-- 月结付款明细：锁定月结采购订单（settlement_type 固定 MONTHLY） -->
       <UnpaidOrderSelectDialog v-model="tableDialogVisible.monthlyUnpaidOrder" monthly-only :supplier-id="formData.supplier_id || ''" :exclude-order-ids="getExistingUnpaidOrderIds()" @confirmMultiple="onMonthlyUnpaidOrdersConfirm" />
@@ -536,7 +537,7 @@
       <!-- 月结退货抵扣明细：选采购退货单 / 销售退货单加行 -->
       <PurchaseReturnSelectDialog v-model="tableDialogVisible.purchaseReturn" :multiple="true" @confirmMultiple="onPurchaseReturnRowsConfirm" />
       <SalesReturnSelectDialog v-model="tableDialogVisible.salesReturn" :customer-id="formData.customer_id || ''" settlement-type="MONTHLY" @confirm="onSalesReturnRowConfirm" />
-      <SalesReturnItemSelectDialog v-model="tableDialogVisible.salesReturnItem" :customer-id="formData.customer_id || ''" :locked-sales-order-id="salesReturnLockedOrderId" @confirm="onSalesReturnItemsConfirm" />
+      <SalesReturnItemSelectDialog v-model="tableDialogVisible.salesReturnItem" :customer-id="formData.customer_id || ''" :locked-sales-order-id="salesReturnLockedOrderId" :return-method="formData.return_method || ''" @confirm="onSalesReturnItemsConfirm" />
       <NoOrderProductSelectDialog
         v-model="tableDialogVisible.noOrderProduct"
         :scene="noOrderCtx?.scene || 'sales'"
@@ -583,6 +584,8 @@
 </template>
 
 <script setup lang="ts">
+import { formPresetKey } from '@/utils/partnerPrepaymentDraft'
+import { isRefundOnlyReturn } from '@/utils/returnRefundOnly'
 import { otherPaymentRefundPreview, otherReceiptRefundPreview, selectOtherPaymentRefund } from '@/utils/otherPaymentRefund'
 import { focusDetailCell, focusFirstDetailEditor } from '@/utils/detailTableInteraction'
 import { updateDocumentAndResetAudit } from '@/utils/documentAuditReset'
@@ -728,6 +731,7 @@ function showOrderAddBtn(fieldKey: string): boolean {
 
 /** 是否显示「无来源单据产品」新增入口：模式已锁定为关联单据时隐藏 */
 function showNoOrderAddBtn(fieldKey: string): boolean {
+  if (isRefundOnlyForm.value) return false
   return getReturnMode(fieldKey) !== 'order'
 }
 
@@ -761,6 +765,10 @@ function openNoOrderProductDialog(key: string, field: any) {
 function onNoOrderProductConfirm(rows: NoOrderProductRow[]) {
   const ctx = noOrderCtx.value
   if (!ctx) return
+  if (isRefundOnlyForm.value) {
+    showErrorDialog('仅退款退货请选择关联订单明细，不能添加无来源单据产品')
+    return
+  }
   if (!dynamicTableData[ctx.fieldKey]) dynamicTableData[ctx.fieldKey] = []
   const existing = dynamicTableData[ctx.fieldKey] as any[]
   let skipped = 0
@@ -1202,6 +1210,9 @@ const pageTitle = computed(() => {
 })
 
 const formData = reactive<Record<string, any>>({})
+const isRefundOnlyForm = computed(() => config.value?.type === 'purchaseReturn'
+  ? isRefundOnlyReturn(formData.payment_method)
+  : config.value?.type === 'salesReturn' && isRefundOnlyReturn(formData.return_method))
 const detailLoaded = ref(false)
 const needsReload = ref(false)
 let originalData: Record<string, any> = {}
@@ -2686,6 +2697,13 @@ function onSalesReturnItemsConfirm(items: any[]) {
       unit_name: item.unit_name || '',
       discount_price: item.discount_price || '0',
       remaining: item.remaining || '0',
+      remaining_refund_only_amount: item.remaining_refund_only_amount,
+      remaining_refundable_total: item.remaining_refundable_total,
+      use_prepayment_amount: item.use_prepayment_amount,
+      use_gift_amount: item.use_gift_amount,
+      remaining_refundable_balance: item.remaining_refundable_balance,
+      remaining_refundable_prepayment: item.remaining_refundable_prepayment,
+      remaining_refundable_gift: item.remaining_refundable_gift,
       return_qty: item.return_qty ?? 1,
       return_price: item.return_price ?? item.discount_price ?? '0',
       product_status: '完好',
@@ -2730,7 +2748,7 @@ function onPendingReceiptConfirm(items: Array<{ purchase_order_item_id: string; 
   tableDialogCtx.value = null
 }
 
-function onPendingReturnConfirm(items: Array<{ purchase_order_id: string; purchase_order_item_id: string; purchase_order_no: string; return_price: number; return_qty: number; remaining?: string | number; qty?: string | number; received_qty?: string | number; returned_qty?: string | number; pending_receipt_qty?: string | number; pending_return_qty?: string | number; exception_qty?: string | number; received_available?: string | number; product_name: string; product_code: string; category_name: string; specification: string; color: string; unit_name: string; purchase_price: string }>) {
+function onPendingReturnConfirm(items: Array<{ purchase_order_id: string; purchase_order_item_id: string; purchase_order_no: string; return_price: number; return_qty: number; remaining?: string | number; qty?: string | number; received_qty?: string | number; returned_qty?: string | number; pending_receipt_qty?: string | number; pending_return_qty?: string | number; exception_qty?: string | number; received_available?: string | number; remaining_refund_only_amount?: string; remaining_refundable_total?: string; use_prepayment_amount?: string; use_gift_amount?: string; remaining_refundable_balance?: string; remaining_refundable_prepayment?: string; remaining_refundable_gift?: string; product_name: string; product_code: string; category_name: string; specification: string; color: string; unit_name: string; purchase_price: string }>) {
   const ctx = tableDialogCtx.value
   if (!ctx) return
   if (!dynamicTableData[ctx.fieldKey]) dynamicTableData[ctx.fieldKey] = []
@@ -2758,6 +2776,13 @@ function onPendingReturnConfirm(items: Array<{ purchase_order_id: string; purcha
       pending_return_qty: item.pending_return_qty,
       exception_qty: item.exception_qty,
       received_available: item.received_available,
+      remaining_refund_only_amount: item.remaining_refund_only_amount,
+      remaining_refundable_total: item.remaining_refundable_total,
+      use_prepayment_amount: item.use_prepayment_amount,
+      use_gift_amount: item.use_gift_amount,
+      remaining_refundable_balance: item.remaining_refundable_balance,
+      remaining_refundable_prepayment: item.remaining_refundable_prepayment,
+      remaining_refundable_gift: item.remaining_refundable_gift,
       receipt_item_deductions: [],
       product_name: item.product_name,
       product_code: item.product_code,
@@ -3417,7 +3442,7 @@ async function onTreeOwnerChange(field: FieldConfig, owner: string) {
 async function applyPresetData(): Promise<boolean> {
   const type = config.value?.type
   if (!type) return false
-  const presetKey = `presetData:${type}`
+  const presetKey = formPresetKey(type, formQuery.presetId)
   const preset = sessionStorage.getItem(presetKey)
   if (!preset) return false
   sessionStorage.removeItem(presetKey)

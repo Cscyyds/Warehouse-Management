@@ -1,4 +1,5 @@
-import { otherPaymentEditData, otherPaymentRefundPreview, otherReceiptRefundPreview } from '@/utils/otherPaymentRefund'
+import { otherPaymentEditData, otherPaymentRefundPreview, otherReceiptEditData, otherReceiptRefundPreview } from '@/utils/otherPaymentRefund'
+import { normalizeReturnMethod, validateRefundOnlyReturnItems } from '@/utils/returnRefundOnly'
 import { updateDocumentAndResetAudit } from '@/utils/documentAuditReset'
 import { hasSufficientPurchaseReturnDeduction, getPurchaseReturnDeductionStatus } from '@/utils/purchaseReturnDeduction'
 import { isPurchasePrepayment, requiredPurchasePrepayment } from '@/utils/purchasePrepayment'
@@ -2926,8 +2927,12 @@ const formConfigMap: Record<string, SceneConfig> = {
       if (!data.customer_id) throw new Error('请选择客户')
       if (!data.return_method) throw new Error('请选择退货方式')
       const rows: any[] = data.items || []
+      const returnMethod = normalizeReturnMethod(data.return_method)
       // 主单级模式判定：明细全部无销售明细ID = 无销售记录退货（走 product_id 分支）
       const noSalesRecord = rows.length > 0 && !rows.some((r: any) => String(r?.sales_order_item_id || '').trim())
+      if (noSalesRecord && returnMethod === 'REFUND_ONLY') {
+        throw new Error('仅退款退货请选择关联销售明细，不能添加无销售订单产品')
+      }
       if (noSalesRecord) {
         const badRow = rows.find((r: any) => !String(r?.product_id || '').trim())
         if (badRow) throw new Error(`明细「${badRow.product_name || ''}」缺少产品信息，请重新选择`)
@@ -2939,17 +2944,16 @@ const formConfigMap: Record<string, SceneConfig> = {
           color: row.color || undefined,
           unit_id: row.unit_id || undefined,
           unit_name: row.unit_name || undefined,
-          return_qty: String(row.return_qty || '1'),
+          return_qty: String(row.return_qty ?? 1),
           return_price: String(row.return_price || '0'),
           product_status: row.product_status || undefined,
           // 无单据货：可选录入长度（非空才传；后端按产品辅助单位 m/mm 校验，缺失/非法 400）
           ...(String(row.length ?? '').trim() ? { length: String(row.length).trim() } : {}),
           remark: row.remark || undefined,
         }))
-        const methodMapNoOrder: Record<string, string> = { '退货退款': 'RETURN_AND_REFUND', '仅退货': 'RETURN_ONLY', '仅退款': 'REFUND_ONLY' }
         return createSalesReturnV2({
           customer_id: data.customer_id,
-          return_method: methodMapNoOrder[data.return_method] || data.return_method,
+          return_method: returnMethod,
           items: JSON.stringify(items),
           // 无销售记录：不传 sales_order_id（传了会被后端 400）
           has_sales_record: '0',
@@ -2961,9 +2965,12 @@ const formConfigMap: Record<string, SceneConfig> = {
             : undefined,
         }, files)
       }
+      if (returnMethod === 'REFUND_ONLY') {
+        validateRefundOnlyReturnItems(rows, { orderIdKey: 'sales_order_id' })
+      }
       const items = (data.items as any[] || []).map((row: any) => ({
         sales_order_item_id: row.sales_order_item_id,
-        return_qty: String(row.return_qty || '1'),
+        return_qty: String(row.return_qty ?? 1),
         return_price: String(row.return_price || '0'),
         product_status: row.product_status || undefined,
         remark: row.remark || undefined,
@@ -2971,10 +2978,9 @@ const formConfigMap: Record<string, SceneConfig> = {
       if (!items.length) throw new Error('请至少添加一条退货明细')
       const salesOrderId = (data.items as any[])[0]?.sales_order_id
       if (!salesOrderId) throw new Error('退货明细缺少关联销售订单信息，请重新选择')
-      const methodMap: Record<string, string> = { '退货退款': 'RETURN_AND_REFUND', '仅退货': 'RETURN_ONLY', '仅退款': 'REFUND_ONLY' }
       return createSalesReturnV2({
         customer_id: data.customer_id,
-        return_method: methodMap[data.return_method] || data.return_method,
+        return_method: returnMethod,
         items: JSON.stringify(items),
         has_sales_record: '1',
         sales_order_id: salesOrderId,
@@ -2988,12 +2994,18 @@ const formConfigMap: Record<string, SceneConfig> = {
       }, files)
     },
     submitUpdate: async (id, data, files) => {
-      const methodMap: Record<string, string> = { '退货退款': 'RETURN_AND_REFUND', '仅退货': 'RETURN_ONLY', '仅退款': 'REFUND_ONLY' }
       const { items, ...headerData } = data as any
-      const returnMethod = methodMap[headerData.return_method] || headerData.return_method || undefined
+      const returnMethod = normalizeReturnMethod(headerData.return_method) || undefined
       const isReturnOnly = returnMethod === 'RETURN_ONLY'
+      const isRefundOnly = returnMethod === 'REFUND_ONLY'
       const existingItems = Array.isArray(items) ? items.filter((item: any) => String(item?.sales_return_item_id || '').trim()) : []
       const newItems = Array.isArray(items) ? items.filter((item: any) => !String(item?.sales_return_item_id || '').trim()) : []
+      if (isRefundOnly) {
+        validateRefundOnlyReturnItems(existingItems, { orderIdKey: 'sales_order_id', checkCaps: false })
+        const noOrder = newItems.find((item: any) => !String(item?.sales_order_item_id || '').trim())
+        if (noOrder) throw new Error('仅退款退货请选择关联销售明细，不能添加无销售订单产品')
+        validateRefundOnlyReturnItems(newItems, { orderIdKey: 'sales_order_id' })
+      }
 
       // 行级校验统一前置到主单更新之前：否则主单已保存、明细却被驳回，会留下半截状态
       if (existingItems.length > 0 || newItems.length > 0) {
@@ -3012,7 +3024,7 @@ const formConfigMap: Record<string, SceneConfig> = {
             return isReturnOnly ? price !== 0 : !(price > 0)
           })
         if (priceInvalid) {
-          const requirement = isReturnOnly ? '仅退货的单价必须为 0' : '退货单价必须大于 0'
+          const requirement = isReturnOnly ? '仅退货的单价必须为 0' : isRefundOnly ? '退款金额必须大于 0' : '退货单价必须大于 0'
           throw new Error(`「${priceInvalid.product_name || '退货明细'}」${requirement}`)
         }
       }
@@ -3044,7 +3056,7 @@ const formConfigMap: Record<string, SceneConfig> = {
           updatableItems.map((item: any) => {
             const payload: any = {
               sales_return_item_id: item.sales_return_item_id,
-              return_qty: String(item.return_qty || '1'),
+              return_qty: String(item.return_qty ?? 1),
             }
             // 已有仓库入库操作的明细，后端只允许修改数量（多传非数量字段即 400）
             if (Number(item.actual_in_stock_qty || 0) <= 0) {
@@ -3078,7 +3090,7 @@ const formConfigMap: Record<string, SceneConfig> = {
                 color: item.color || undefined,
                 unit_id: item.unit_id || undefined,
                 unit_name: item.unit_name || undefined,
-                return_qty: String(item.return_qty || '1'),
+                return_qty: String(item.return_qty ?? 1),
                 return_price: String(item.return_price || '0'),
                 product_status: item.product_status || undefined,
                 // 无单据货新增明细：可选录入长度（非空才传）
@@ -3088,7 +3100,7 @@ const formConfigMap: Record<string, SceneConfig> = {
             }
             return {
               sales_order_item_id: item.sales_order_item_id,
-              return_qty: String(item.return_qty || '1'),
+              return_qty: String(item.return_qty ?? 1),
               return_price: String(item.return_price || '0'),
               product_status: item.product_status || undefined,
               remark: item.remark || undefined,
@@ -3753,8 +3765,12 @@ const formConfigMap: Record<string, SceneConfig> = {
       if (!data.return_address) throw new Error('请输入退货地址')
       const rawItems: any[] = data.items || []
       if (rawItems.length === 0) throw new Error('请至少添加一条退货明细')
+      const returnMethod = normalizeReturnMethod(data.payment_method)
       // 主单级模式判定：明细全部无采购明细ID = 无采购记录退货（走 product_id 分支）
       const noPurchaseRecord = rawItems.length > 0 && !rawItems.some((r: any) => String(r?.purchase_order_item_id || '').trim())
+      if (noPurchaseRecord && returnMethod === 'REFUND_ONLY') {
+        throw new Error('仅退款退货请选择关联采购明细，不能添加无采购订单产品')
+      }
       if (noPurchaseRecord) {
         const badRow = rawItems.find((r: any) => !String(r?.product_id || '').trim())
         if (badRow) throw new Error(`明细「${badRow.product_name || ''}」缺少产品信息，请重新选择`)
@@ -3768,7 +3784,7 @@ const formConfigMap: Record<string, SceneConfig> = {
           supplier_id: data.supplier_id,
           // 无采购记录：禁止传 purchase_order_id（传了会被后端 400）
           has_purchase_record: '0',
-          payment_method: data.payment_method,
+          payment_method: returnMethod,
           return_address: data.return_address,
           items: JSON.stringify(noOrderItems),
           remark: data.remark || undefined,
@@ -3778,8 +3794,15 @@ const formConfigMap: Record<string, SceneConfig> = {
         }
         return createPurchaseReturn(noOrderData, { images: files?.images, attachments: files?.attachments })
       }
+      if (returnMethod === 'REFUND_ONLY') {
+        validateRefundOnlyReturnItems(rawItems, { orderIdKey: 'purchase_order_id' })
+      }
       for (const row of rawItems) {
-        if (getPurchaseReturnDeductionStatus(row) === '状态待确认') {
+        const deductionStatus = getPurchaseReturnDeductionStatus(row)
+        if (deductionStatus === '超过可退数量') {
+          throw new Error(`明细"${row.product_name || ''}"退货数量 ${row.return_qty} 超过可退余量 ${row.remaining}，请调整退货数量`)
+        }
+        if (deductionStatus === '状态待确认') {
           throw new Error(`明细"${row.product_name || ''}"的可退数量信息不完整，请重新选择采购明细后重试`)
         }
         if (!hasSufficientPurchaseReturnDeduction(row)) {
@@ -3802,7 +3825,7 @@ const formConfigMap: Record<string, SceneConfig> = {
       const submitData: any = {
         supplier_id: data.supplier_id,
         purchase_order_id: rawItems[0]?.purchase_order_id || '',
-        payment_method: data.payment_method,
+        payment_method: returnMethod,
         return_address: data.return_address,
         items: JSON.stringify(items),
         remark: data.remark || undefined
@@ -3819,9 +3842,24 @@ const formConfigMap: Record<string, SceneConfig> = {
       // 详情不保证返回 remaining，且它不包含本行已占用量，不能与退货总量直接比较。
       // 新增明细需校验冲减
       const newItems = allItems.filter((it: any) => !it.purchase_return_item_id)
+      const existingItems = allItems.filter((it: any) => !!it.purchase_return_item_id)
+      const returnMethod = normalizeReturnMethod(data.payment_method)
+      if (returnMethod === 'REFUND_ONLY') {
+        validateRefundOnlyReturnItems(existingItems, { orderIdKey: 'purchase_order_id', checkCaps: false })
+      }
       for (const row of newItems) {
-        if (!String(row.purchase_order_item_id || '').trim()) continue
-        if (getPurchaseReturnDeductionStatus(row) === '状态待确认') {
+        if (!String(row.purchase_order_item_id || '').trim()) {
+          if (returnMethod === 'REFUND_ONLY') throw new Error('仅退款退货请选择关联采购明细，不能添加无采购订单产品')
+          continue
+        }
+        if (returnMethod === 'REFUND_ONLY') {
+          validateRefundOnlyReturnItems([row], { orderIdKey: 'purchase_order_id' })
+        }
+        const deductionStatus = getPurchaseReturnDeductionStatus(row)
+        if (deductionStatus === '超过可退数量') {
+          throw new Error(`明细"${row.product_name || ''}"退货数量 ${row.return_qty} 超过可退余量 ${row.remaining}，请调整退货数量`)
+        }
+        if (deductionStatus === '状态待确认') {
           throw new Error(`明细"${row.product_name || ''}"的可退数量信息不完整，请重新选择采购明细后重试`)
         }
         if (!hasSufficientPurchaseReturnDeduction(row)) {
@@ -3839,7 +3877,6 @@ const formConfigMap: Record<string, SceneConfig> = {
       }
       await updatePurchaseReturn(id, updateData, { images: files?.images, attachments: files?.attachments })
       // 2. 明细 diff：有 purchase_return_item_id 为已有行，无则为新增行
-      const existingItems = allItems.filter((it: any) => !!it.purchase_return_item_id)
       if (newItems.length > 0) {
         await addPurchaseReturnItems(id, newItems.map((it: any) => {
           // 无采购记录：后端 items/create 走 product_id 分支，传 purchase_order_item_id 会被判缺失
@@ -4432,7 +4469,7 @@ const formConfigMap: Record<string, SceneConfig> = {
       const data = res.data as any
       const uploadFiles = normalizeUploadDetailFiles(data)
       return {
-        ...data,
+        ...otherReceiptEditData(data),
         collection_method: paymentMethodLabel(data.collection_method),
         receipt_type: data.receipt_type,
         original_receipt_type: data.receipt_type,
@@ -4490,7 +4527,7 @@ const formConfigMap: Record<string, SceneConfig> = {
           { key: 'collection_method', label: '收款方式', type: 'select', required: true, placeholder: '请选择收款方式', options: [
             { label: '现金', value: '现金' }, { label: '银行转账', value: '银行转账' }
           ], span: 8 },
-          { key: 'bank_account_id', requiredMark: (data) => ['TRANSFER', '\u94f6\u884c\u8f6c\u8d26'].includes(data.collection_method), label: '银行账户', type: 'select', placeholder: '银行转账时必填', span: 8, clearable: true, filterable: true, loadOptions: async () => {
+          { key: 'bank_account_id', requiredMark: (data) => ['TRANSFER', '\u94f6\u884c\u8f6c\u8d26'].includes(data.collection_method) && Number(data._refund_balance_amount) > 0, label: '银行账户', type: 'select', placeholder: '银行转账且退回余额大于0时必填', span: 8, clearable: true, filterable: true, loadOptions: async () => {
             if (!usePermissionStore().hasPerm('perm_api_fin_list_bank')) return []
             try {
               const res = await getBankAccountList({ page: 1, page_size: 100 })
@@ -5030,7 +5067,7 @@ const formConfigMap: Record<string, SceneConfig> = {
             { label: '现金', value: 'CASH' },
             { label: '银行转账', value: 'TRANSFER' },
           ], span: 8 },
-          { key: 'bank_account_id', requiredMark: (data) => ['TRANSFER', '\u94f6\u884c\u8f6c\u8d26'].includes(data.payment_method), label: '付款银行账户', type: 'select', placeholder: '银行转账时必填', span: 8, clearable: true, filterable: true,
+          { key: 'bank_account_id', requiredMark: (data) => ['TRANSFER', '\u94f6\u884c\u8f6c\u8d26'].includes(data.payment_method) && Number(data._refund_balance_amount) > 0, label: '付款银行账户', type: 'select', placeholder: '银行转账且退回余额大于0时必填', span: 8, clearable: true, filterable: true,
             visible: (formData: Record<string, any>) => formData.payment_method === 'TRANSFER',
             loadOptions: async () => {
               if (!usePermissionStore().hasPerm('perm_api_fin_list_bank')) return []

@@ -1,33 +1,51 @@
-﻿import { test } from 'node:test'
+import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import ts from 'typescript'
 import { parse } from '@vue/compiler-sfc'
-const source = readFileSync(new URL('./CustomerTaskVisitAdd.vue', import.meta.url), 'utf8')
-const ast = ts.createSourceFile('page.ts', parse(source).descriptor.scriptSetup.content, ts.ScriptTarget.Latest, true)
-const fn = ast.statements.find(n => ts.isFunctionDeclaration(n) && n.name?.text === 'handleSubmit')
-const code = ts.transpileModule(fn.getText(ast), { compilerOptions: { target: ts.ScriptTarget.ES2022 } }).outputText
-function setup(validate, fail = false) {
-  const calls = [], submitting = { value: false }, formData = { visit_plan: 'draft' }
-  const deps = { formRef: { value: { validate } }, submitting, formData, imageFileList: { value: [] },
-    createVisitTask: async data => { calls.push('save'); if (fail) throw Error('failed') },
-    router: { push: () => calls.push('route') }, showErrorDialog: () => calls.push('error') }
-  return { submit: new Function(...Object.keys(deps), `${code}; return handleSubmit`)(...Object.values(deps)), calls, submitting, formData }
+import ts from 'typescript'
+const source = parse(readFileSync(new URL('./CustomerTaskVisitAdd.vue', import.meta.url), 'utf8')).descriptor.scriptSetup.content
+const ast = ts.createSourceFile('CustomerTaskVisitAdd.ts', source, ts.ScriptTarget.Latest, true)
+function bind(name, deps) {
+ const fn = ast.statements.find(n => ts.isFunctionDeclaration(n) && n.name?.text === name)
+ const code = ts.transpileModule(fn.getText(ast), { compilerOptions: { target: ts.ScriptTarget.ES2022 } }).outputText
+ return new Function(...Object.keys(deps), `${code}; return ${name}`)(...Object.values(deps))
 }
-test('invalid form stays on page and preserves draft without submitting', async () => {
-  for (const validate of [async () => { throw { customer_id: [{ message: 'required' }] } }, async () => false]) {
-    const ctx = setup(validate)
-    await assert.doesNotReject(ctx.submit())
-    assert.deepEqual(ctx.calls, [])
-    assert.equal(ctx.submitting.value, false)
-    assert.equal(ctx.formData.visit_plan, 'draft')
-  }
+function harness({ fail = false, valid = true } = {}) {
+ const events = []
+ const formData = { customer_id: 'C1', customer_name: '客户一', contact_name: '联系人', contact_phone: '123', visit_address: '地址', task_type: '电话回访', salesman_user_id: 'U1', salesman_user_name: '员工一', visit_time: '2026-12-03', visit_plan: '计划一', remark: '备注一' }
+ const deps = {
+  formData, formRef: { value: { validate: async () => valid, resetFields() {}, clearValidate() {} } },
+  submitting: { value: false }, imageFileList: { value: [{ raw: { name: '现场图片' } }] },
+  customerDialogVisible: { value: true }, employeeDialogVisible: { value: true },
+  createVisitTask: async data => { events.push(['create', structuredClone(data)]); if (fail) throw Error('失败') },
+  router: { push: async path => { events.push(['navigate', path]) } },
+  tabStore: { invalidateTab: path => events.push(['invalidate', path]) },
+  formFullPath: '/customer/task/visit/add',
+  showErrorDialog: message => events.push(['error', message]),
+ }
+ deps.handleReset = bind('handleReset', deps)
+ return { ...deps, events, submit: bind('handleSubmit', deps) }
+}
+test('保存成功后缓存中的新增表单和图片清空，再次进入不继承已提交内容', async () => {
+ const h = harness()
+ await h.submit()
+ for (const [key, value] of Object.entries(h.formData)) assert.equal(value, key === 'task_type' ? '上门拜访' : '', key)
+ assert.deepEqual(h.imageFileList.value, [])
+ assert.equal(h.events[0][1].visit_plan, '计划一')
+ assert.deepEqual(h.events.slice(1), [['navigate', '/customer/task/visit'], ['invalidate', '/customer/task/visit/add']])
+ assert.equal(h.submitting.value, false)
 })
-test('valid form saves; API errors show feedback and reset loading', async () => {
-  for (const fail of [false, true]) {
-    const ctx = setup(async () => true, fail)
-    await ctx.submit()
-    assert.deepEqual(ctx.calls, ['save', fail ? 'error' : 'route'])
-    assert.equal(ctx.submitting.value, false)
-  }
+test('保存失败保留字段和图片，不跳转或作废缓存', async () => {
+ const h = harness({ fail: true })
+ await h.submit()
+ assert.equal(h.formData.visit_plan, '计划一')
+ assert.equal(h.imageFileList.value.length, 1)
+ assert.equal(h.events.some(e => ['navigate', 'invalidate'].includes(e[0])), false)
+ assert.equal(h.submitting.value, false)
+})
+test('必填校验未通过不提交、不清空草稿', async () => {
+ const h = harness({ valid: false })
+ await h.submit()
+ assert.deepEqual(h.events, [])
+ assert.equal(h.formData.visit_plan, '计划一')
 })

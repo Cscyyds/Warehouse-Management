@@ -96,33 +96,86 @@
   <!-- 新增/编辑对话框 -->
   <el-dialog
     v-model="dialogVisible"
+    class="subject-dialog"
     :title="dialogMode === 'add' ? '新增科目' : '编辑科目'"
-    width="500px"
+    width="min(600px, calc(100vw - 32px))"
     :close-on-click-modal="false"
     @closed="resetForm"
   >
-    <el-form ref="formRef" :model="formData" :rules="formRules" label-width="100px" size="default">
-      <el-form-item label="科目名称" prop="name">
-        <el-input v-model="formData.name" placeholder="请输入科目名称" clearable />
-      </el-form-item>
-      <el-form-item label="上级科目">
-        <el-tree-select
-          v-model="formData.parent_id"
-          :data="subjectTree"
-          :props="{ label: 'name', children: 'children', value: 'subject_id' }"
-          placeholder="不选则为顶级科目"
-          clearable
-          check-strictly
-          style="width:100%"
-        />
-      </el-form-item>
-      <el-form-item label="备注">
-        <el-input v-model="formData.remark" type="textarea" :rows="3" placeholder="请输入备注（可选）" />
-      </el-form-item>
-    </el-form>
+    <template #header="{ titleId, titleClass }">
+      <div class="subject-dialog__header">
+        <span class="subject-dialog__icon" aria-hidden="true">
+          <el-icon><DocumentAdd /></el-icon>
+        </span>
+        <div class="subject-dialog__heading">
+          <h2 :id="titleId" :class="titleClass">{{ dialogMode === 'add' ? '新增科目' : '编辑科目' }}</h2>
+          <p>{{ dialogMode === 'add' ? '创建财务科目，并设置其在科目树中的归属' : '维护科目名称与备注信息' }}</p>
+        </div>
+      </div>
+    </template>
+
+    <div class="subject-dialog__body">
+      <section class="subject-form-section" aria-labelledby="subject-form-section-title">
+        <div class="subject-form-section__heading">
+          <span class="subject-form-section__marker" aria-hidden="true"></span>
+          <h3 id="subject-form-section-title">科目信息</h3>
+          <span class="subject-form-section__hint">带 * 的为必填项</span>
+        </div>
+
+        <el-form
+          ref="formRef"
+          :model="formData"
+          :rules="formRules"
+          label-position="top"
+          size="large"
+        >
+          <el-form-item label="科目名称" prop="name">
+            <el-input
+              v-model="formData.name"
+              placeholder="请输入科目名称"
+              clearable
+              :prefix-icon="Document"
+            />
+          </el-form-item>
+
+          <el-form-item label="上级科目">
+            <el-tree-select
+              v-model="formData.parent_id"
+              :data="subjectTree"
+              :props="{ label: 'name', children: 'children', value: 'subject_id' }"
+              placeholder="请选择上级科目"
+              clearable
+              filterable
+              :render-after-expand="false"
+              check-strictly
+              style="width:100%"
+            />
+            <p class="subject-field-hint">不选择时，该科目将保存为顶级科目。</p>
+          </el-form-item>
+
+          <el-form-item label="备注">
+            <el-input
+              v-model="formData.remark"
+              type="textarea"
+              :rows="4"
+              resize="vertical"
+              placeholder="可填写科目用途、核算范围等补充说明"
+            />
+          </el-form-item>
+        </el-form>
+      </section>
+
+      <div class="subject-dialog__tip">
+        <el-icon><InfoFilled /></el-icon>
+        <span>保存后可在左侧科目树中继续维护下级科目。</span>
+      </div>
+    </div>
+
     <template #footer>
-      <el-button @click="dialogVisible = false">取消</el-button>
-      <el-button type="primary" :loading="submitting" @click="handleSubmit">确定</el-button>
+      <div class="subject-dialog__footer">
+        <el-button @click="dialogVisible = false">取消</el-button>
+        <el-button type="primary" :loading="submitting" @click="handleSubmit">确定</el-button>
+      </div>
     </template>
   </el-dialog>
 
@@ -154,7 +207,7 @@
 <script setup lang="ts">
 import { onSearchEnter } from '@/utils/searchEnter'
 import { ref, reactive, computed, onMounted } from 'vue'
-import { Plus, FolderOpened } from '@element-plus/icons-vue'
+import { Plus, FolderOpened, Document, DocumentAdd, InfoFilled } from '@element-plus/icons-vue'
 import { ElMessage } from 'element-plus'
 import type { FormInstance, FormRules } from 'element-plus'
 import {
@@ -404,4 +457,152 @@ onMounted(loadTree)
 .delete-preview .preview-label { font-size: 13px; color: var(--el-text-color-regular); margin: 0 0 8px; }
 :deep(.el-table--small .el-table__cell) { padding: 8px 12px !important; }
 :deep(.el-table--small th.el-table__cell) { padding: 10px 12px !important; }
+
+/* 科目表单弹窗：沿用 WMS 设计令牌，强化标题层级与表单留白 */
+.subject-dialog :deep(.el-dialog__header) {
+  padding: 24px 28px 20px !important;
+}
+.subject-dialog__header {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-width: 0;
+  padding-right: 24px;
+}
+.subject-dialog__icon {
+  display: grid;
+  flex: none;
+  width: 44px;
+  height: 44px;
+  place-items: center;
+  border: 1px solid var(--primary-border);
+  border-radius: var(--radius-md);
+  background: var(--primary-bg);
+  color: var(--primary);
+  font-size: 22px;
+}
+.subject-dialog__heading { min-width: 0; }
+.subject-dialog__heading h2 {
+  margin: 0;
+  color: var(--text-primary);
+  font-size: 18px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+.subject-dialog__heading p {
+  margin: 4px 0 0;
+  color: var(--text-secondary);
+  font-size: 13px;
+  line-height: 1.5;
+}
+.subject-dialog :deep(.el-dialog__body) {
+  padding: 22px 28px 24px !important;
+}
+.subject-form-section {
+  padding: 20px 20px 2px;
+  border: 1px solid var(--border-light);
+  border-radius: var(--radius-md);
+  background: color-mix(in srgb, var(--bg-page) 48%, var(--bg-white));
+  box-shadow: var(--shadow-xs);
+}
+.subject-form-section__heading {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 20px;
+}
+.subject-form-section__marker {
+  flex: none;
+  width: 4px;
+  height: 16px;
+  border-radius: 2px;
+  background: var(--primary);
+}
+.subject-form-section__heading h3 {
+  margin: 0;
+  color: var(--text-primary);
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.5;
+}
+.subject-form-section__hint {
+  margin-left: auto;
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+.subject-form-section :deep(.el-form-item) {
+  margin-bottom: 22px !important;
+}
+.subject-form-section :deep(.el-form-item__label) {
+  margin-bottom: 8px;
+  color: var(--text-primary);
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 22px;
+}
+.subject-form-section :deep(.el-input__inner) {
+  font-size: 15px;
+}
+.subject-form-section :deep(.el-select__wrapper) {
+  min-height: 40px;
+}
+.subject-form-section :deep(.el-textarea__inner) {
+  padding: 10px 12px;
+  font-size: 15px;
+  line-height: 1.7;
+}
+.subject-field-hint {
+  margin: 6px 0 0;
+  color: var(--text-secondary);
+  font-size: 12px;
+  line-height: 1.6;
+}
+.subject-dialog__tip {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin-top: 16px;
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  background: var(--primary-bg);
+  color: var(--text-secondary);
+  font-size: 12px;
+  line-height: 1.7;
+}
+.subject-dialog__tip .el-icon {
+  flex: none;
+  margin-top: 2px;
+  color: var(--primary);
+  font-size: 14px;
+}
+.subject-dialog :deep(.el-dialog__footer) {
+  padding: 16px 28px 20px !important;
+}
+.subject-dialog__footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+}
+.subject-dialog__footer .el-button {
+  min-width: 88px;
+}
+
+@media (max-width: 1024px) {
+  .subject-dialog :deep(.el-dialog__header) { padding: 20px 20px 16px !important; }
+  .subject-dialog :deep(.el-dialog__body) { padding: 18px 20px 20px !important; }
+  .subject-dialog :deep(.el-dialog__footer) { padding: 14px 20px 18px !important; }
+}
+
+@media (max-width: 600px) {
+  .subject-dialog :deep(.el-dialog__header) { padding: 18px 16px 14px !important; }
+  .subject-dialog__header { gap: 10px; padding-right: 20px; }
+  .subject-dialog__icon { width: 38px; height: 38px; font-size: 19px; }
+  .subject-dialog__heading h2 { font-size: 17px; }
+  .subject-dialog__heading p { font-size: 12px; }
+  .subject-dialog :deep(.el-dialog__body) { padding: 16px !important; }
+  .subject-form-section { padding: 16px 14px 0; }
+  .subject-form-section__heading { margin-bottom: 16px; }
+  .subject-form-section__hint { font-size: 11px; }
+  .subject-dialog :deep(.el-dialog__footer) { padding: 14px 16px 16px !important; }
+}
 </style>

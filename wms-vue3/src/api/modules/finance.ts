@@ -1905,6 +1905,8 @@ export interface RefundablePurchaseReturnItem {
   purchase_order_no: string | null    // 关联采购订单号（月结必有）
   settlement_method: string           // 结算方式标准值（MONTHLY/CASH/CREDIT/PREPAYMENT/AFTER_SERVICE）
   settlement_method_display: string   // 结算方式显示名（月结/现金/挂账/预存款/售后服务）
+  return_method: string
+  return_method_display: string
   remark: string | null
   created_at: string | null
 }
@@ -1922,6 +1924,7 @@ export interface RefundablePurchaseReturnListResponse {
  * settlement_type 必传：MONTHLY（月结）/ OTHER（非月结）
  */
 export function getRefundablePurchaseReturns(params: {
+  supplier_id?: string
   settlement_type: SettlementGroup
   page?: number
   page_size?: number

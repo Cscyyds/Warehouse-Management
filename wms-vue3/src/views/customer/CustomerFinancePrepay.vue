@@ -35,9 +35,9 @@
         <el-table-column prop="cumulative_added_prepayment_amount" label="累计已新增" width="130" align="right">
           <template #default="{ row }">{{ row.cumulative_added_prepayment_amount?.toLocaleString() ?? '-' }}</template>
         </el-table-column>
-        <el-table-column class-name="wms-table-actions" label="操作" width="300" fixed="right" align="center">
+        <el-table-column class-name="wms-table-actions" label="操作" width="360" fixed="right" align="center">
           <template #default="{ row }">
-            <TableRowActions><el-button v-if="!initialLoading" v-perm="'GET /api/v1/tenant-customers/prepayment-usage/list'" link type="primary" @click.stop="handleRowClick(row)">详情</el-button></TableRowActions>
+            <TableRowActions><el-button v-if="!initialLoading" v-perm="'POST /api/v1/tenant-finance/precollection-orders/create'" :disabled="!row.customer_id" link type="primary" @click.stop="handleCreatePrepayment(row)">新增客户预付款</el-button><el-button v-if="!initialLoading" v-perm="'GET /api/v1/tenant-customers/prepayment-usage/list'" link type="primary" @click.stop="handleRowClick(row)">详情</el-button></TableRowActions>
           </template>
         </el-table-column>
       </el-table>
@@ -49,6 +49,8 @@
 import { onSearchEnter } from '@/utils/searchEnter'
 import { ref, reactive, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
+import { usePermissionStore } from '@/stores/permission'
+import { preparePartnerPrepaymentDraft } from '@/utils/partnerPrepaymentDraft'
 import { getPrepaymentSummaryList, searchPrepaymentSummary, type PrepaymentSummaryItem } from '@/api'
 import ListTemplate from '@/views/common/ListTemplate.vue'
 import { useTableSkeleton } from '@/composables/useTableSkeleton'
@@ -103,6 +105,12 @@ async function loadData() {
   } finally {
     loading.value = false
   }
+}
+
+function handleCreatePrepayment(row: PrepaymentSummaryItem) {
+  if (!usePermissionStore().hasUrlPerm('POST /api/v1/tenant-finance/precollection-orders/create')) return
+  const target = preparePartnerPrepaymentDraft('customer', row)
+  if (target) void router.push(target)
 }
 
 function handleRowClick(row: { customer_id: string }) {

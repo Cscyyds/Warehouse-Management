@@ -70,7 +70,7 @@
         <el-table-column prop="discount_price" label="销售单价" width="110" align="right">
           <template #default="{ row }"><span v-if="!row._isGroup">{{ row.discount_price }}</span></template>
         </el-table-column>
-        <el-table-column prop="remaining" label="可退余量" width="90" align="center">
+        <el-table-column v-if="!isRefundOnly" prop="remaining" label="可退余量" width="90" align="center">
           <template #default="{ row }">
             <el-tag
               v-if="!row._isGroup"
@@ -79,13 +79,17 @@
             >{{ row.remaining }}</el-tag>
           </template>
         </el-table-column>
+        <el-table-column v-else prop="remaining_refund_only_amount" label="可退款金额" width="120" align="right">
+          <template #default="{ row }"><span v-if="!row._isGroup">{{ row.remaining_refund_only_amount }}</span></template>
+        </el-table-column>
         <el-table-column label="退货数量" width="140" align="center">
           <template #default="{ row }">
             <el-input-number
-              v-if="!row._isGroup && Number(row.remaining) > 0"
+              v-if="!row._isGroup && isRowSelectable(row)"
               v-model="qtyMap[row.sales_order_item_id]"
-              :min="1"
-              :max="Number(row.remaining)"
+              :min="isRefundOnly ? 0 : 1"
+              :max="isRefundOnly ? 0 : Number(row.remaining)"
+              :disabled="isRefundOnly"
               :precision="0"
               controls-position="right"
               size="small"
@@ -93,13 +97,14 @@
             />
           </template>
         </el-table-column>
-        <el-table-column label="退货单价" width="150" align="center">
+        <el-table-column :label="isRefundOnly ? '退款金额' : '退货单价'" width="150" align="center">
           <template #default="{ row }">
             <el-input-number
-              v-if="!row._isGroup && Number(row.remaining) > 0"
+              v-if="!row._isGroup && isRowSelectable(row)"
               v-model="priceMap[row.sales_order_item_id]"
               :min="0.01"
-              :precision="4"
+              :max="isRefundOnly ? Number(row.remaining_refund_only_amount) : undefined"
+              :precision="isRefundOnly ? 2 : 4"
               controls-position="right"
               size="small"
               style="width:130px"
@@ -119,7 +124,7 @@
               <el-checkbox :model-value="false" disabled />
             </el-tooltip>
             <el-checkbox
-              v-else-if="!row._isGroup && Number(row.remaining) > 0"
+              v-else-if="!row._isGroup && isRowSelectable(row)"
               v-model="selectedIds[row.sales_order_item_id]"
             />
           </template>
@@ -155,6 +160,7 @@ const props = defineProps<{
   customerId: string
   /** 主表单退货明细中已添加明细所属的销售订单ID；非空时强制锁定为该订单，跨弹窗会话也生效 */
   lockedSalesOrderId?: string
+  returnMethod?: string
 }>()
 
 const emit = defineEmits<{
@@ -184,6 +190,7 @@ const displayRows = computed(() => {
 })
 
 const selectedCount = computed(() => Object.values(selectedIds).filter(Boolean).length)
+const isRefundOnly = computed(() => ['REFUND_ONLY', '仅退款'].includes(String(props.returnMethod || '').trim()))
 
 // 当前已锁定的销售订单ID（后端要求同一退货单只能对应一个销售订单）
 // 优先使用主表单已添加明细的订单（跨弹窗会话持续生效），其次取本次会话内首次勾选的订单
@@ -202,6 +209,12 @@ function isLockedByOrder(row: any): boolean {
   return row.sales_order_id !== selectedSalesOrderId.value
 }
 
+function isRowSelectable(row: AvailableSalesOrderItem): boolean {
+  return isRefundOnly.value
+    ? Number(row.remaining_refund_only_amount) > 0
+    : Number(row.remaining) > 0
+}
+
 const selectableItems = computed(() => {
   const items: AvailableSalesOrderItem[] = flatItems.value.length
     ? flatItems.value
@@ -210,7 +223,7 @@ const selectableItems = computed(() => {
   const filtered = selectedSalesOrderId.value
     ? items.filter(i => i.sales_order_id === selectedSalesOrderId.value)
     : items
-  return filtered.filter(i => Number(i.remaining) > 0)
+  return filtered.filter(isRowSelectable)
 })
 
 const allSelectableSelected = computed(() =>
@@ -257,14 +270,36 @@ async function loadData() {
   loading.value = true
   const minDelay = new Promise(resolve => setTimeout(resolve, 200))
   try {
-    const res = await getAvailableSalesOrderItems({ customer_id: props.customerId, page: 1, page_size: 100 })
-    groups.value = res.data.items || []
+    const res = await getAvailableSalesOrderItems({
+      customer_id: props.customerId,
+      ...(isRefundOnly.value ? { return_method: 'REFUND_ONLY' as const } : {}),
+      page: 1,
+      page_size: 100,
+    })
+    groups.value = (res.data.items || []).map(group => ({
+      ...group,
+      children: group.children.map(item => ({
+        ...item,
+        use_prepayment_amount: item.use_prepayment_amount ?? group.use_prepayment_amount,
+        use_gift_amount: item.use_gift_amount ?? group.use_gift_amount,
+        remaining_refundable_balance: item.remaining_refundable_balance ?? group.remaining_refundable_balance,
+        remaining_refundable_prepayment: item.remaining_refundable_prepayment ?? group.remaining_refundable_prepayment,
+        remaining_refundable_gift: item.remaining_refundable_gift ?? group.remaining_refundable_gift,
+        remaining_refundable_total: item.remaining_refundable_total ?? group.remaining_refundable_total,
+      })),
+    }))
     flatItems.value = []
-    // 初始化 qty/price map
+    // 初始化 qty/price map：仅退款数量固定0，单价默认本行可退款毛额。
     groups.value.forEach(g => {
       g.children.forEach(item => {
-        if (!qtyMap[item.sales_order_item_id]) qtyMap[item.sales_order_item_id] = 1
-        if (!priceMap[item.sales_order_item_id]) priceMap[item.sales_order_item_id] = Number(item.discount_price) || 0
+        const key = item.sales_order_item_id
+        if (isRefundOnly.value) {
+          qtyMap[key] = 0
+          priceMap[key] = Number(item.remaining_refund_only_amount) || 0
+        } else {
+          if (!qtyMap[key]) qtyMap[key] = 1
+          if (!priceMap[key]) priceMap[key] = Number(item.discount_price) || 0
+        }
       })
     })
   } catch {
@@ -286,6 +321,14 @@ function onOpen() {
 watch(() => props.customerId, (customerId, prevCustomerId) => {
   if (!props.modelValue || !customerId || customerId === prevCustomerId) return
   Object.keys(selectedIds).forEach(k => { selectedIds[k] = false })
+  flatItems.value = []
+  loadData()
+})
+watch(() => props.returnMethod, (returnMethod, prevReturnMethod) => {
+  if (!props.modelValue || returnMethod === prevReturnMethod) return
+  Object.keys(selectedIds).forEach(k => { selectedIds[k] = false })
+  Object.keys(qtyMap).forEach(k => { delete qtyMap[k] })
+  Object.keys(priceMap).forEach(k => { delete priceMap[k] })
   flatItems.value = []
   loadData()
 })
@@ -311,6 +354,7 @@ async function doSearch() {
     if (orderNo) { fields.push('sales_order_no'); values['sales_order_no'] = orderNo }
     const res = await searchAvailableSalesOrderItems({
       customer_id: props.customerId,
+      ...(isRefundOnly.value ? { return_method: 'REFUND_ONLY' as const } : {}),
       search_field: JSON.stringify(fields),
       search_value: JSON.stringify(values),
       page: 1,
@@ -318,8 +362,14 @@ async function doSearch() {
     })
     flatItems.value = (res.data.items as any) || []
     flatItems.value.forEach(item => {
-      if (!qtyMap[item.sales_order_item_id]) qtyMap[item.sales_order_item_id] = 1
-      if (!priceMap[item.sales_order_item_id]) priceMap[item.sales_order_item_id] = Number(item.discount_price) || 0
+      const key = item.sales_order_item_id
+      if (isRefundOnly.value) {
+        qtyMap[key] = 0
+        priceMap[key] = Number(item.remaining_refund_only_amount) || 0
+      } else {
+        if (!qtyMap[key]) qtyMap[key] = 1
+        if (!priceMap[key]) priceMap[key] = Number(item.discount_price) || 0
+      }
     })
   } catch {
     flatItems.value = []
@@ -336,9 +386,12 @@ function handleConfirm() {
   const result = allItems
     .filter(item => selectedIds[item.sales_order_item_id])
     .map(item => {
-      const qty = qtyMap[item.sales_order_item_id] || 1
-      const price = priceMap[item.sales_order_item_id] || 0
-      if (qty <= 0 || price <= 0) return null
+      const qty = isRefundOnly.value ? 0 : (qtyMap[item.sales_order_item_id] || 1)
+      const price = isRefundOnly.value
+        ? (priceMap[item.sales_order_item_id] ?? (Number(item.remaining_refund_only_amount) || 0))
+        : (priceMap[item.sales_order_item_id] || 0)
+      if (price <= 0) return null
+      if (isRefundOnly.value && price > Number(item.remaining_refund_only_amount)) return null
       return { ...item, return_qty: qty, return_price: price }
     })
     .filter(Boolean) as Array<AvailableSalesOrderItem & { return_qty: number; return_price: number }>

@@ -108,7 +108,7 @@
       <el-button v-if="canWrite && type === 'inbound'" v-perm="scene.permEndpoints?.sendWarehouse" :disabled="selectedRows.length === 0" type="primary" @click="handleBatchSendWarehouse">
         <el-icon><Van /></el-icon>发送仓库
       </el-button>
-      <el-button v-if="canWrite && type === 'return'" v-perm="scene.permEndpoints?.sendWarehouse" :disabled="selectedRows.length === 0" type="primary" @click="handleBatchSendReturnWarehouse">
+      <el-button v-if="canWrite && type === 'return'" v-perm="scene.permEndpoints?.sendWarehouse" :disabled="selectedRows.length === 0 || selectedRows.every(row => isRefundOnlyReturn(row.payment_method))" type="primary" @click="handleBatchSendReturnWarehouse">
         <el-icon><Van /></el-icon>发送仓库
       </el-button>
       <el-button v-if="canWrite && type === 'return'" v-perm="scene.permEndpoints?.cancelSend" :disabled="selectedRows.length === 0" type="warning" @click="handleBatchCancelSend">
@@ -291,6 +291,7 @@ import { useDocumentPdfExport } from '@/composables/useDocumentPdfExport'
 import PdfExportDialog from '@/components/PdfExportDialog.vue'
 import { formatTableDate, isTableDateField } from '@/utils/date'
 import { global_opt_width } from '@/utils/data'
+import { isRefundOnlyReturn } from '@/utils/returnRefundOnly'
 import { IMPORT_TEMPLATES } from '@/config/importTemplates'
 import { disableFutureOrderDate, orderDateRangeShortcuts } from '@/utils/orderDateRange'
 import { importPurchaseOrders, importSuppliers } from '@/api'
@@ -1549,6 +1550,11 @@ async function handleBatchSendWarehouse() {
 /** 批量发送仓库：勾选的退货单 warehouse_status 0→1（后端要求审核通过 audit_status=1 后才可发送） */
 async function handleBatchSendReturnWarehouse() {
   const idField = scene.value.idField || 'id'
+  const refundOnly = selectedRows.value.filter(row => isRefundOnlyReturn(row.payment_method))
+  if (refundOnly.length > 0) {
+    showErrorDialog(`仅退款退货单禁止发送仓库：${refundOnly.map(row => row.return_no || row[idField]).join('、')}`)
+    return
+  }
   const ids = selectedRows.value.map((row) => row[idField])
   const invalidIds = selectedRows.value
     .filter((row) => Number(row.warehouse_status || 0) !== 0)
@@ -1622,6 +1628,10 @@ async function handleRowCommand(command: string, row: Record<string, any>) {
     }
     // 确认出库（发送仓库）：退货单 warehouse_status 0→1
     if (command === 'confirmReturn') {
+      if (isRefundOnlyReturn(row.payment_method)) {
+        showErrorDialog('仅退款退货单禁止发送仓库')
+        return
+      }
       await confirmAction(`确认将退货单 ${row.return_no || bizId} 发送仓库？`, '确认出库', {
         confirmButtonText: '确认出库',
         type: 'warning'

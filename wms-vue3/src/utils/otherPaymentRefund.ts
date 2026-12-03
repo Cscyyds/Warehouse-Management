@@ -70,6 +70,15 @@ export function otherPaymentEditData(data: Record<string, any>) {
       prepayment: refundMoney(values[1]), gift: refundMoney(values[2]), parts: values.map(String) } }
 }
 
+/** 采购退款编辑：响应 actual_receipt_amount 是余额分项，表单需还原为三项总额。 */
+export function otherReceiptEditData(data: Record<string, any>) {
+  if (data.receipt_type !== 'PURCHASE_REFUND') return data
+  const parts = [data.actual_receipt_amount, data.actual_refund_prepayment, data.actual_refund_gift_amount].map(refundCents)
+  if (parts.some(v => v === null)) throw new Error('退款分项金额格式异常')
+  const total = refundMoney((parts as bigint[]).reduce((a, b) => a + b, 0n))
+  return { ...data, actual_receipt_amount: total, _refund_balance_amount: String(data.actual_receipt_amount) }
+}
+
 /** 新增采购退款与销售退款共用同一整数分算法；候选额度都是查询时点快照。 */
 export function otherReceiptRefundPreview(data: Record<string, any>) {
   const selected = data._receipt_refund_selection
