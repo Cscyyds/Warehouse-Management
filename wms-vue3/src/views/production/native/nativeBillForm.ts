@@ -87,7 +87,12 @@ export function sourceDraft(row: NativeItemRow): DraftLine {
 
 export function draftError(rows: DraftLine[], isReturn: boolean) {
   if (!rows.length) return '请添加至少一条明细'
+  if (rows.length > 200) return '单次最多提交 200 条明细'
   for (const [index, row] of rows.entries()) {
+    if (!row.key?.trim()) return `第 ${index + 1} 行：明细标识缺失，请重新选择产品`
+    if (isReturn ? !row.sourceItemId?.trim() : !row.productId?.trim()) return `第 ${index + 1} 行：请选择${isReturn ? '来源领料明细' : '产品'}`
+    if (!isReturn && ![0, 1].includes(row.xjxc)) return `第 ${index + 1} 行：先进先出选项无效`
+    if (!isReturn && row.lengthApplicable && row.length.trim() && !normalizeNativeLengthUnit(row.lengthUnit)) return `第 ${index + 1} 行：请选择有效长度单位`
     if (!validQuantity(row.qty.trim())) return `第 ${index + 1} 行：请输入大于 0、最多四位小数的数量`
     if (!isReturn && row.lengthApplicable && row.length.trim() && !/^\d{1,12}(?:\.\d{1,6})?$/.test(row.length.trim())) return `第 ${index + 1} 行：长度格式不正确`
   }
@@ -97,11 +102,11 @@ export function draftError(rows: DraftLine[], isReturn: boolean) {
 export function draftPayload(rows: DraftLine[], isReturn: boolean, isPicking: boolean) {
   return rows.map(row => ({
     client_line_id: row.key,
-    remark: row.remark.trim() || undefined,
+    remark: row.remark.trim(),
     ...(isReturn ? {
       source_picking_item_id: row.sourceItemId, return_qty: row.qty.trim(),
     } : {
-      product_id: row.productId, qty: row.qty.trim(), length: row.lengthApplicable && row.length.trim() ? `${row.length.trim()},${row.lengthUnit}` : undefined,
+      product_id: row.productId, qty: row.qty.trim(), length: row.lengthApplicable && row.length.trim() ? `${row.length.trim()},${row.lengthUnit}` : '',
       ...(isPicking ? { xjxc: row.xjxc } : {}),
     }),
   }))

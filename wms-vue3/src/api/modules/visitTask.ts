@@ -117,7 +117,7 @@ export interface VisitTaskImageDeleteResult {
 export function createVisitTask(data: VisitTaskCreatePayload): Promise<ApiResponse<VisitTaskItem>> {
   return post<VisitTaskItem>(
     '/api/v1/tenant-visit-tasks',
-    toMultipart(data as unknown as Record<string, unknown>)
+    toMultipart(data as unknown as Record<string, unknown>, { preserveEmptyStrings: true })
   )
 }
 
@@ -203,7 +203,7 @@ export function getVisitTaskDetail(visitTaskId: string): Promise<ApiResponse<Vis
 export function updateVisitTask(data: VisitTaskUpdatePayload): Promise<ApiResponse<VisitTaskItem>> {
   return post<VisitTaskItem>(
     '/api/v1/tenant-visit-tasks/update',
-    toMultipart(data as unknown as Record<string, unknown>)
+    toMultipart(data as unknown as Record<string, unknown>, { preserveEmptyStrings: true })
   )
 }
 

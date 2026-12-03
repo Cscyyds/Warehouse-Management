@@ -23,6 +23,19 @@ const record = (value: unknown): Record<string, unknown> =>
 const lines = (value: string): string[] => value.split(/\r?\n/).map(line => line.trim()).filter(Boolean)
 const strings = (value: unknown): string[] => Array.isArray(value) ? value.flatMap(item => lines(text(item))) : []
 
+/** Strip technical wrappers, preserving business identifiers, numbers and units in the hint. */
+function userHint(value: string): string {
+  let result = value.trim()
+  // Prefixes can be chained: body.items[0].amount: Value error, 中文提示.
+  const prefix = /^(?:[A-Za-z_][\w.[\]-]*\s*[:：]\s*|(?:Value error|Validation error|Type error|Assertion failed|Error|Exception)\s*[,，:：]\s*)/i
+  while (prefix.test(result)) {
+    if (/^[A-Z][A-Z0-9-]*\d[A-Z0-9-]*\s*[:：]/.test(result)) break
+    result = result.replace(prefix, '').trim()
+  }
+  return /[\u3400-\u9fff]/.test(result) ? result : ''
+}
+const userHints = (values: string[]): string[] => [...new Set(values.map(userHint).filter(Boolean))]
+
 export function buildErrorDialogContent(input: unknown, options: ErrorDialogOptions = {}): ErrorDialogContent {
   const source = record(input)
   // Do not stringify response/config/stack or arbitrary objects.
@@ -42,12 +55,12 @@ export function buildErrorDialogContent(input: unknown, options: ErrorDialogOpti
   const status = options.statusCode ?? source.statusCode ?? record(source.response).status
   const diagnosticText = [text(options.title), message, ...details, ...strings(options.fields), ...strings(source.blockedFields)].join('\n')
   const summary = serverErrorStatus(diagnosticText, typeof status === 'number' ? status : undefined)
-  if (summary) return { title: 'Status code', reason: summary, fields: [], details: [] }
+  if (summary) return { title: '服务异常', reason: `服务暂时不可用（状态码 ${summary.slice(0, 3)}），请稍后重试`, fields: [], details: [] }
   return {
-    title: text(options.title) || '操作失败',
-    reason: messages[0] || (details.length ? '请检查以下错误信息' : '操作未完成，请稍后重试'),
-    fields: (options.fields ? strings(options.fields) : strings(source.blockedFields)).slice(0, LIMIT),
-    details: (details.length ? details : messages.slice(1)).slice(0, LIMIT),
+    title: userHint(text(options.title)) || '操作失败',
+    reason: userHint(messages[0] || '') || (userHints([...details, ...messages.slice(1)]).length ? '请检查以下错误信息' : '操作未完成，请稍后重试'),
+    fields: userHints(options.fields ? strings(options.fields) : strings(source.blockedFields)).slice(0, LIMIT),
+    details: userHints([...details, ...messages.slice(1)]).slice(0, LIMIT),
   }
 }
 

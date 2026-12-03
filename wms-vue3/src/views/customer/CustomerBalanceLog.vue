@@ -70,7 +70,9 @@
 
         <el-table :data="group.details" border stripe size="small">
           <el-table-column prop="bill_no" label="单据编号" show-overflow-tooltip width="180" />
-          <el-table-column prop="biz_type" label="业务类型" show-overflow-tooltip width="130" />
+          <el-table-column prop="biz_type" label="业务类型" show-overflow-tooltip width="130">
+          <template #default="{ row }">{{ customerFinanceBusinessType(row.biz_type) }}</template>
+        </el-table-column>
           <el-table-column prop="record_type" label="变动类型" width="100">
             <template #default="{ row }">
               <el-tag :type="row.record_type === 'ADD' ? 'success' : 'danger'" size="small">
@@ -113,6 +115,7 @@
 </template>
 
 <script setup lang="ts">
+import { customerFinanceBusinessType } from '@/utils/customerFinanceDisplay'
 import { onSearchEnter } from '@/utils/searchEnter'
 import { ref, reactive, onMounted } from 'vue'
 import { useCachedListPage } from '@/composables/useCachedListPage'
@@ -179,7 +182,7 @@ async function loadData() {
       dailyGroups.value = res.data.daily_groups ?? []
       currentBalance.value = res.data.current_balance
       customerName.value = res.data.customer_name
-      tenantInfo.value = `${res.data.tenant_name} (${res.data.tenant_code})`
+      tenantInfo.value = res.data.tenant_name?.trim() || '—'
       pagination.value.total = res.data.total
       pagination.value.page_size = res.data.page_size
     }

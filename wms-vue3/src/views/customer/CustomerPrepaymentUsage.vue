@@ -22,7 +22,9 @@
         @sort-change="handleSortChange"
       >
         <el-table-column prop="bill_no" label="单据编号" width="180" show-overflow-tooltip />
-        <el-table-column prop="biz_type" label="业务类型" width="120" show-overflow-tooltip />
+        <el-table-column prop="biz_type" label="业务类型" width="120" show-overflow-tooltip>
+          <template #default="{ row }">{{ customerFinanceBusinessType(row.biz_type) }}</template>
+        </el-table-column>
         <el-table-column prop="record_type" label="变动类型" width="100">
           <template #default="{ row }">
             <el-tag :type="row.record_type === 'ADD' ? 'success' : 'danger'">{{ row.record_type === 'ADD' ? '增加' : '使用' }}</el-tag>
@@ -62,6 +64,7 @@
 </template>
 
 <script setup lang="ts">
+import { customerFinanceBusinessType } from '@/utils/customerFinanceDisplay'
 import { ref, onMounted } from 'vue'
 import { useTableSkeleton } from '@/composables/useTableSkeleton'
 import { useCachedListPage } from '@/composables/useCachedListPage'

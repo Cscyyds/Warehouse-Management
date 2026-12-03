@@ -177,8 +177,8 @@
         </template>
       </div>
       <div class="row-hint">
-        <template v-if="canEditUnitPrice">新增子产品须填写单价，且不得低于其最低销售金额（后端校验）；</template>数量须为正整数。
-        组合产品可作为子产品被绑定（支持多层嵌套，后端含循环引用检测）。
+        <template v-if="canEditUnitPrice">新增子产品须填写单价；</template>数量须为正整数。
+        组合产品可作为子产品被绑定。
       </div>
 
       <!-- 完整组合结构（递归只读）：星图 / 表格 双视图 -->
@@ -250,6 +250,7 @@
       v-model="pickerVisible"
       multiple
       :exclude-ids="boundProductIds"
+      :hidden-ids="[productId]"
       @confirm-multiple="onProductsPicked"
     />
   </div>
@@ -492,7 +493,7 @@ function onProductsPicked(products: ProductItem[]) {
       component_product_name: (product as any).product_name ?? null,
       component_is_combined: Number((product as any).is_combined) === 1 ? 1 : 0,
       num: 1,
-      // 预填子产品当前最低销售金额作为单价初值（满足后端 ≥min_sale_price 的下限）
+      // 预填子产品当前最低销售金额作为单价初值
       unit_price: (product as any).min_sale_price != null ? String((product as any).min_sale_price) : '',
       remark: '',
       min_sale_price: (product as any).min_sale_price ?? null,
@@ -504,7 +505,7 @@ function onProductsPicked(products: ProductItem[]) {
   void fillMinSalePrices(added)
 }
 
-/** 提交前校验：数量正整数、单价必填且（已知下限时）≥ 子产品最低销售金额 */
+/** 提交前校验：数量正整数、单价必填且为非负数 */
 function validateRows(target: RowState[]) {
   target.forEach((row, idx) => {
     const label = `第${idx + 1}行${row.component_product_name ? `「${row.component_product_name}」` : ''}`
@@ -516,12 +517,6 @@ function validateRows(target: RowState[]) {
     const price = Number(priceRaw)
     if (!Number.isFinite(price)) throw new Error(`${label}：子产品单价必须为数字`)
     if (price < 0) throw new Error(`${label}：子产品单价不得为负`)
-    const minSale = row.min_sale_price === null || row.min_sale_price === undefined || row.min_sale_price === ''
-      ? null
-      : Number(row.min_sale_price)
-    if (minSale !== null && !Number.isNaN(minSale) && price < minSale) {
-      throw new Error(`${label}：子产品单价（${price}）不得低于其最低销售金额（${minSale}）`)
-    }
   })
 }
 
