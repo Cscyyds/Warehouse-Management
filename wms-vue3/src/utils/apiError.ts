@@ -1,10 +1,12 @@
 import { safeErrorText, sanitizeDiagnosticPayload, serverErrorStatus } from './serverErrorDisplay.ts'
+import { extractUnitLengthGuard, formatUnitLengthGuard } from './unitLengthGuard.ts'
 
 /** 后端业务异常、FastAPI 原生异常和导入错误的可展示形式。 */
 export interface NormalizedApiError {
   message: string
   blockedFields: string[]
   validationErrors: string[]
+  detailLimit?: number
   raw: unknown
 }
 
@@ -86,6 +88,17 @@ export function normalizeApiError(raw: unknown, fallback = '请求失败'): Norm
   const display = sanitizeDiagnosticPayload(raw)
   const status = diagnosticStatus(display)
   if (status) return { message: `Status code\n${status}`, blockedFields: [], validationErrors: [], raw }
+  const unitLengthGuard = extractUnitLengthGuard(display)
+  if (unitLengthGuard) {
+    const formatted = formatUnitLengthGuard(unitLengthGuard)
+    return {
+      message: formatted.message,
+      blockedFields: [],
+      validationErrors: formatted.details,
+      detailLimit: 25,
+      raw,
+    }
+  }
   const outer = asRecord(display)
   const data = asRecord(outer?.data)
   const detail = asRecord(outer?.detail) || asRecord(data?.detail)

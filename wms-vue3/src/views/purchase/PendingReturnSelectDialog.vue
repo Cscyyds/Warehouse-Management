@@ -126,6 +126,7 @@ import {
   type AvailableOrderItem
 } from '@/api'
 import { buildSearchParams, unwrapListData } from '@/utils/data'
+import { resolveReturnMethod } from '@/utils/returnRefundOnly'
 import {
   useDialogDependencyReload,
   useDialogOpenReload,
@@ -143,7 +144,8 @@ const emit = defineEmits<{
   'confirm': [items: Array<AvailableOrderItem & { return_price: number; return_qty: number }>]
 }>()
 
-const isRefundOnly = computed(() => ['REFUND_ONLY', '仅退款'].includes(String(props.returnMethod || '').trim()))
+const requestReturnMethod = computed(() => resolveReturnMethod(props.returnMethod))
+const isRefundOnly = computed(() => requestReturnMethod.value === 'REFUND_ONLY')
 
 const tableRef = ref()
 const list = ref<AvailableOrderItem[]>([])
@@ -204,6 +206,13 @@ function handleReturnTypeChange() {
 
 async function loadData() {
   const version = ++loadVersion
+  const returnMethod = requestReturnMethod.value
+  if (!returnMethod) {
+    ElMessage.warning('请先选择退货方式')
+    list.value = []
+    clearPaginationTotal()
+    return
+  }
   if (!props.supplierId) {
     list.value = []
     clearPaginationTotal()
@@ -224,7 +233,7 @@ async function loadData() {
       const params = {
         supplier_id: props.supplierId,
         ...(returnType ? { return_type: returnType } : {}),
-        ...(isRefundOnly.value ? { return_method: 'REFUND_ONLY' as const } : {}),
+        return_method: returnMethod,
         page: pagination.page,
         page_size: pagination.pageSize
       }

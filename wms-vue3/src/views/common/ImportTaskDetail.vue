@@ -15,6 +15,10 @@
         <div><strong>{{ processingCopy.title }}</strong><p>{{ processingCopy.description }}</p></div>
       </div>
       <el-alert v-else :title="statusMessage" :type="bannerType" :closable="false" show-icon />
+      <div v-if="unitLengthDetails.length" class="unit-length-blockers">
+        <strong>在途单据明细</strong>
+        <ul><li v-for="(detail, index) in unitLengthDetails" :key="index">{{ detail }}</li></ul>
+      </div>
       <el-steps v-if="detail.status !== 'FAILED_SYSTEM'" class="task-stages" :active="activeStep" :process-status="detail.status === 'FAILED_VALIDATION' ? 'error' : detail.status === 'PENDING' ? 'wait' : 'process'" finish-status="success" align-center>
         <el-step title="已提交" /><el-step title="数据校验" /><el-step title="写入数据" /><el-step title="完成" />
       </el-steps>
@@ -59,6 +63,7 @@ import { Loading } from '@element-plus/icons-vue'
 import { getImportTaskDetail, type ImportTaskType, type ImportTaskDetail, type ImportSheetKey } from '@/api/modules/batchImport'
 import { useImportTaskQuery } from '@/composables/useImportTaskQuery'
 import { IMPORT_STATUS_LABELS, IMPORT_DETAIL_INTERVAL_MS, importStatusType, importProgressText, importProgress, importSheets, importErrorPage, importFileUrl, importResultStats, isImportTaskFinished, importSuccessText } from '@/utils/importTask'
+import { extractUnitLengthGuard, formatUnitLengthGuard } from '@/utils/unitLengthGuard'
 
 const props = defineProps<{ taskType: ImportTaskType; taskId: string; active: boolean; canUpload: boolean; canViewRecords: boolean }>()
 const emit = defineEmits<{ back: []; reupload: []; completed: [id: string] }>()
@@ -106,11 +111,18 @@ const processingCopy = computed(() => {
   }
 })
 const bannerType = computed(() => detail.value?.status === 'SUCCESS' ? 'success' : detail.value && isImportTaskFinished(detail.value) ? 'error' : 'info')
+const unitLengthDetails = computed(() => {
+  const guard = extractUnitLengthGuard(detail.value?.error_message)
+  return guard ? formatUnitLengthGuard(guard).details : []
+})
 const statusMessage = computed(() => {
   const task = detail.value
   if (!task) return ''
   if (task.status === 'FAILED_VALIDATION') return '本次导入全部驳回，未写入数据。请修正异常行后重新上传。'
-  if (task.status === 'FAILED_SYSTEM') return task.error_message || '后台处理未完成。请联系管理员核查后再提交，避免重复处理。'
+  if (task.status === 'FAILED_SYSTEM') {
+    const guard = extractUnitLengthGuard(task.error_message)
+    return guard ? formatUnitLengthGuard(guard).message : task.error_message || '后台处理未完成。请联系管理员核查后再提交，避免重复处理。'
+  }
   if (task.status === 'SUCCESS') return importSuccessText(task)
   return `${importProgressText(task)}。关闭窗口不影响后台执行，可稍后从导入记录查看。`
 })
@@ -136,6 +148,10 @@ function changePageSize(value: number) { pageSize.value = value; page.value = 1 
 .task-counts span { display: block; color: var(--text-secondary); font-size: 13px; }
 .task-counts strong { font-size: 24px; font-variant-numeric: tabular-nums; }
 .positive { color: var(--el-color-success); } .negative { color: var(--el-color-danger); }
+.unit-length-blockers { margin: 16px 0; padding: 14px 16px; border: 1px solid var(--el-color-danger-light-5); border-radius: 8px; background: var(--el-color-danger-light-9); }
+.unit-length-blockers strong { display: block; margin-bottom: 8px; color: var(--el-color-danger); }
+.unit-length-blockers ul { margin: 0; padding-left: 20px; }
+.unit-length-blockers li + li { margin-top: 6px; }
 .sheet-totals, .muted { font-size: 12px; color: var(--text-secondary); }
 .sheet-totals { margin-bottom: 12px; }
 .error-heading { margin-bottom: 12px; }

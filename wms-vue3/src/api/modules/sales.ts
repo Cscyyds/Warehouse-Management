@@ -707,7 +707,7 @@ export function deleteSalesReturnItem(salesReturnItemId: string): Promise<ApiRes
 // 可退明细列表
 export function getAvailableSalesOrderItems(params: {
   customer_id: string
-  return_method?: 'RETURN_AND_REFUND' | 'RETURN_ONLY' | 'REFUND_ONLY'
+  return_method: 'RETURN_AND_REFUND' | 'RETURN_ONLY' | 'REFUND_ONLY'
   page?: number
   page_size?: number
 }): Promise<ApiResponse<{ total: number; page: number; page_size: number; items: AvailableSalesOrderGroup[] }>> {
@@ -717,7 +717,7 @@ export function getAvailableSalesOrderItems(params: {
 // 可退明细搜索
 export function searchAvailableSalesOrderItems(params: {
   customer_id: string
-  return_method?: 'RETURN_AND_REFUND' | 'RETURN_ONLY' | 'REFUND_ONLY'
+  return_method: 'RETURN_AND_REFUND' | 'RETURN_ONLY' | 'REFUND_ONLY'
   search_field: string
   search_value: string
   page?: number

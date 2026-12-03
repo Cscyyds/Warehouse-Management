@@ -1038,7 +1038,7 @@ export interface DeductionRecordsResponse {
 export function getAvailableOrderItems(params: {
   supplier_id: string
   return_type?: string
-  return_method?: 'RETURN_AND_REFUND' | 'RETURN_ONLY' | 'REFUND_ONLY'
+  return_method: 'RETURN_AND_REFUND' | 'RETURN_ONLY' | 'REFUND_ONLY'
   page?: number
   page_size?: number
   sort_by?: string
@@ -1051,7 +1051,7 @@ export function getAvailableOrderItems(params: {
 export function searchAvailableOrderItems(params: {
   supplier_id: string
   return_type?: string
-  return_method?: 'RETURN_AND_REFUND' | 'RETURN_ONLY' | 'REFUND_ONLY'
+  return_method: 'RETURN_AND_REFUND' | 'RETURN_ONLY' | 'REFUND_ONLY'
   search_field: string
   search_value: string
   page?: number

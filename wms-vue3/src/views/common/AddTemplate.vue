@@ -585,7 +585,7 @@
 
 <script setup lang="ts">
 import { formPresetKey } from '@/utils/partnerPrepaymentDraft'
-import { isRefundOnlyReturn } from '@/utils/returnRefundOnly'
+import { isRefundOnlyReturn, resolveReturnMethod } from '@/utils/returnRefundOnly'
 import { otherPaymentRefundPreview, otherReceiptRefundPreview, selectOtherPaymentRefund } from '@/utils/otherPaymentRefund'
 import { focusDetailCell, focusFirstDetailEditor } from '@/utils/detailTableInteraction'
 import { updateDocumentAndResetAudit } from '@/utils/documentAuditReset'
@@ -2378,6 +2378,30 @@ function recalcComputedFields() {
 // 任意表单字段变化后，重新计算所有 computed 字段（如"最低销售价格"）
 watch(formData, recalcComputedFields, { deep: true })
 
+/** 退货方式变更后，旧方式下选择的退货明细及冲减数据不能继续沿用。 */
+function resetReturnDetailsOnMethodChange(oldMethod: unknown, newMethod: unknown) {
+  if (isEdit.value || isReadonly.value || loading.value || submitting.value) return
+  const type = config.value?.type
+  if (type !== 'purchaseReturn' && type !== 'salesReturn') return
+  if (resolveReturnMethod(oldMethod) === resolveReturnMethod(newMethod)) return
+  if (!dynamicTableData.items?.length) return
+  dynamicTableData.items = []
+  formData.items = dynamicTableData.items
+  deductionDialogRow.value = null
+  deductionDialogVisible.value = false
+  tableDialogCtx.value = null
+  tableDialogVisible.pendingReturn = false
+  tableDialogVisible.salesReturnItem = false
+  salesReturnHadLoadedItems.value = false
+  ElMessage.warning('退货方式已变更，退货明细已清空，请重新选择')
+}
+
+watch(
+  () => config.value?.type === 'purchaseReturn' ? formData.payment_method : formData.return_method,
+  resetReturnDetailsOnMethodChange,
+  { flush: 'sync' },
+)
+
 // 新增采购退款：按候选单剩余额度实时预览，清空或更换单据不保留旧分项。
 watch(formData, () => {
   if (config.value?.type !== 'otherReceipt' || isEdit.value) return
@@ -2448,6 +2472,10 @@ function addDynamicRow(key: string, field?: any) {
         ElMessage.warning('请先选择供应商')
         return
       }
+      if (!resolveReturnMethod(formData.payment_method)) {
+        ElMessage.warning('请先选择退货方式')
+        return
+      }
       tableDialogVisible.pendingReturn = true
     } else if (field.addDialogType === 'unpaid-order') {
       if (!formData.supplier_id) {
@@ -2489,6 +2517,10 @@ function addDynamicRow(key: string, field?: any) {
     } else if (field.addDialogType === 'sales-return-item') {
       if (!formData.customer_id) {
         ElMessage.warning('请先选择客户')
+        return
+      }
+      if (!resolveReturnMethod(formData.return_method)) {
+        ElMessage.warning('请先选择退货方式')
         return
       }
       tableDialogVisible.salesReturnItem = true

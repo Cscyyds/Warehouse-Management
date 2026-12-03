@@ -1720,6 +1720,12 @@ async function handleRowCommand(command: string, row: Record<string, any>) {
       )
       // 拉取源单完整详情（含明细/图片/附件），供新增页预填
       const detail = (await getPurchaseReturnDetail(bizId)).data as any
+      const returnMethodMap: Record<string, string> = {
+        RETURN_AND_REFUND: '退货退款',
+        RETURN_ONLY: '仅退货',
+        REFUND_ONLY: '仅退款',
+      }
+      const rawReturnMethod = detail?.payment_method_display || detail?.payment_method || ''
       sessionStorage.setItem(`presetData:${scene.value.addType}`, JSON.stringify({
         __recreateSource: {
           source_doc_id: bizId,
@@ -1728,7 +1734,7 @@ async function handleRowCommand(command: string, row: Record<string, any>) {
         },
         supplier_id: detail?.supplier_id || '',
         supplier_id_label: detail?.supplier_name || '',
-        payment_method: detail?.payment_method_display || detail?.payment_method || '',
+        payment_method: returnMethodMap[rawReturnMethod] || rawReturnMethod,
         return_address: detail?.return_address || '',
         remark: detail?.remark || '',
         // 说明：退款信息（is_refund_prepayment/refund_prepayment_amount/is_refund_gift_amount/refund_gift_amount）

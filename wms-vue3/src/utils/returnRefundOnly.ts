@@ -1,4 +1,6 @@
-const RETURN_METHOD_MAP: Record<string, string> = {
+export type ReturnMethod = 'RETURN_AND_REFUND' | 'RETURN_ONLY' | 'REFUND_ONLY'
+
+const RETURN_METHOD_MAP: Record<string, ReturnMethod> = {
   '退货退款': 'RETURN_AND_REFUND',
   '仅退货': 'RETURN_ONLY',
   '仅退款': 'REFUND_ONLY',
@@ -7,6 +9,13 @@ const RETURN_METHOD_MAP: Record<string, string> = {
 export function normalizeReturnMethod(value: unknown): string {
   const text = String(value ?? '').trim()
   return RETURN_METHOD_MAP[text] || text
+}
+
+export function resolveReturnMethod(value: unknown): ReturnMethod | null {
+  const method = normalizeReturnMethod(value)
+  return method === 'RETURN_AND_REFUND' || method === 'RETURN_ONLY' || method === 'REFUND_ONLY'
+    ? method
+    : null
 }
 
 export function isRefundOnlyReturn(value: unknown): boolean {

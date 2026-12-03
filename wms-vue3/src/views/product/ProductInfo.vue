@@ -62,14 +62,12 @@
           </el-dropdown-menu></template>
         </el-dropdown></span>
       </el-tooltip>
-      <el-dropdown v-if="batchToolsEnabled && (canExportData || canExportPositions)" :disabled="exporting" trigger="click" @command="handleExport">
+      <el-dropdown v-if="batchToolsEnabled && canExportData" :disabled="exporting" trigger="click" @command="handleExport">
         <el-button :loading="exporting">{{ exporting ? '正在生成文件…' : '导出 ▾' }}</el-button>
         <template #dropdown>
           <el-dropdown-menu>
             <el-dropdown-item v-if="canExportData" command="selected-data" :disabled="!selectedProducts.length">导出选中资料</el-dropdown-item>
             <el-dropdown-item v-if="canExportData" command="all-data">导出全部资料</el-dropdown-item>
-            <el-dropdown-item v-if="canExportPositions" command="selected-positions" :disabled="!selectedProducts.length">导出选中位置</el-dropdown-item>
-            <el-dropdown-item v-if="canExportPositions" command="all-positions">导出全部位置</el-dropdown-item>
           </el-dropdown-menu>
         </template>
       </el-dropdown>
@@ -235,7 +233,6 @@ type MaintenanceKind = 'product-update' | ProductRelationKind
 const batchToolsEnabled = import.meta.env.VITE_PRODUCT_BATCH_TOOLS_ENABLED === 'true'
 const canBatchTools = computed(() => permission.hasUrlPerm('POST /api/v1/tenant-products/update/import'))
 const canExportData = computed(() => permission.hasUrlPerm('POST /api/v1/tenant-products/export'))
-const canExportPositions = computed(() => permission.hasUrlPerm('POST /api/v1/tenant-products/positions/export'))
 const accessAllowed = ref(false), accessChecking = ref(false), accessMessage = ref('正在核对字段权限')
 const batchAllowed = computed(() => batchToolsEnabled && accessAllowed.value)
 const batchReason = computed(() => batchToolsEnabled ? accessMessage.value : '批量维护与导出暂未开放，请联系管理员')
@@ -274,14 +271,14 @@ function openRecord(kind: 'product' | MaintenanceKind | 'product-position-bind')
 }
 async function handleExport(command: string) {
   if (exporting.value) return
-  const all = command.startsWith('all-'), positions = command.endsWith('-positions')
+  const all = command.startsWith('all-')
   const ids = all ? undefined : selectedProducts.value.map(product => product.product_id)
   if (!all && !ids?.length) { ElMessage.warning('请先勾选需要导出的产品'); return }
   exporting.value = true
   try {
-    if (!batchToolsEnabled || !(positions ? canExportPositions.value : canExportData.value)) return
-    if (all) await confirmAction('将导出本租户全部产品，不仅是当前筛选结果。位置导出中，没有位置记录的产品不会产生数据行。', '确认全量导出', { type: 'warning', confirmButtonText: '导出全部', cancelButtonText: '取消' })
-    await downloadXlsx({ request: () => exportProductData(ids, positions), fileName: positions ? '产品位置导出.xlsx' : '产品资料导出.xlsx' })
+    if (!batchToolsEnabled || !canExportData.value) return
+    if (all) await confirmAction('将导出本租户全部产品，不仅是当前筛选结果。', '确认全量导出', { type: 'warning', confirmButtonText: '导出全部', cancelButtonText: '取消' })
+    await downloadXlsx({ request: () => exportProductData(ids), fileName: '产品资料导出.xlsx' })
   } catch { /* 取消不提交；下载模块已提示实际错误。 */ }
   finally { exporting.value = false }
 }

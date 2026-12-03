@@ -24,8 +24,8 @@
       <el-table-column type="expand" width="42">
         <template #default="{ row }">
           <div class="error-preview">
-            <strong>最近发现的错误（最多 5 条）</strong>
-            <p v-if="row.error_message">{{ row.error_message }}</p>
+            <strong>最近发现的错误</strong>
+            <p v-if="row.error_message">{{ importTaskErrorMessage(row.error_message) }}</p>
             <p v-for="(item, index) in row.latest_errors" :key="index">{{ item.sheet ? `${item.sheet} · ` : '' }}第 {{ item.row }} 行 · {{ item.name || '未命名' }}：{{ item.reason }}</p>
             <p v-if="!row.latest_errors?.length && !row.error_message">{{ isImportTaskFinished(row) ? '无错误记录' : '暂未发现错误，任务仍在处理中' }}</p>
             <el-button v-if="canViewDetail" link type="primary" @click="emit('select', row.import_task_id)">查看完整详情</el-button>
@@ -63,7 +63,7 @@ import { useTableSkeleton } from '@/composables/useTableSkeleton'
 import { ElMessage } from 'element-plus'
 import { getImportTasks, type ImportTaskType, type ImportTaskStatus, type ImportTaskListParams } from '@/api/modules/batchImport'
 import { useImportTaskQuery } from '@/composables/useImportTaskQuery'
-import { IMPORT_STATUS_LABELS, IMPORT_LIST_INTERVAL_MS, importStatusType, importProgress, importProgressText, isImportTaskFinished } from '@/utils/importTask'
+import { IMPORT_STATUS_LABELS, IMPORT_LIST_INTERVAL_MS, importStatusType, importProgress, importProgressText, isImportTaskFinished, importTaskErrorMessage } from '@/utils/importTask'
 
 const props = defineProps<{ taskType: ImportTaskType; active: boolean; canViewDetail: boolean }>()
 const emit = defineEmits<{ select: [id: string]; completed: [id: string] }>()

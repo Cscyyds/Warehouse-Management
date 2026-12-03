@@ -32,6 +32,24 @@ test('导入错误保留工作表、原始行号，最多展示五条', () => {
   assert.equal(result.message, '工作表「明细」第2行「A」：编码不存在\n工作表「明细」第3行：数量非法\n工作表「明细」第4行：重复\n工作表「明细」第5行：缺少字段')
 })
 
+test('单位长度阻断错误保留中文 message 和全部 blockers 明细', () => {
+  const raw = { detail: {
+    error_code: 'UNIT_LENGTH_REFERENCE_IN_FLIGHT',
+    message: '仍有未完成单据使用该计量单位解释长度，不能修改或停用该计量单位',
+    blockers: { total: 1, truncated: false, items: [{
+      document_name: '采购退货单', document_no: 'RT202612030001', line_no: 3,
+      product_code: 'P001', product_name: '产品A', raw_length: '2.5', warehouse_status_name: '已发送仓库',
+    }] },
+    next_action: '请先完成或关闭下列单据的仓库作业。',
+  } }
+  const result = normalizeApiError(raw)
+  assert.equal(result.message, raw.detail.message)
+  assert.equal(result.detailLimit, 25)
+  assert.ok(result.validationErrors.some(line => line.includes('【采购退货单】RT202612030001 第3行')))
+  assert.ok(result.validationErrors.some(line => line.includes('长度原文 2.5')))
+  assert.ok(result.validationErrors.includes(raw.detail.next_action))
+})
+
 test('下载错误读取 Blob JSON，网关 HTML 使用兜底提示', async () => {
   const blob = new Blob([JSON.stringify({ data: { message: '无权下载', blocked_fields: [{ field_label: '成本' }] } })])
   assert.equal((await normalizeBlobError(blob, '下载失败')).message, '无权下载：成本')

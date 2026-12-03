@@ -40,6 +40,14 @@ test('plain text and structured validation errors remain readable without object
   assert.equal(buildErrorDialogContent({ config: 'SECRET' }).reason, '操作未完成，请稍后重试')
 })
 
+test('单位长度阻断可展示并复制超过默认五条的 blockers 明细', () => {
+  const details = Array.from({ length: 20 }, (_, index) => `【采购入库单】CGRK${index + 1}｜产品 P001｜长度原文 2.5`)
+  const content = buildErrorDialogContent('仍有未完成单据使用该计量单位解释长度', { details, detailLimit: 25 })
+  assert.equal(content.reason, '仍有未完成单据使用该计量单位解释长度')
+  assert.equal(content.details.length, 20)
+  assert.match(errorDialogCopyText(content), /CGRK20/)
+})
+
 test('服务器 Traceback 只展示和复制状态码，不保留诊断明细或字段', () => {
   const expected = { title: '服务异常', reason: '服务暂时不可用（状态码 500），请稍后重试', fields: [], details: [] }
   const traceback = 'Traceback (most recent call last):\n  File "private/server.py", line 12\nDatabaseError: PRIVATE_DATA'

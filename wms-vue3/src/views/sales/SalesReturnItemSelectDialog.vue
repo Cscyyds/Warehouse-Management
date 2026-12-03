@@ -150,6 +150,7 @@
 import { ref, reactive, computed, watch } from 'vue'
 import { ElMessage } from 'element-plus'
 import { Document, InfoFilled } from '@element-plus/icons-vue'
+import { resolveReturnMethod } from '@/utils/returnRefundOnly'
 import {
   getAvailableSalesOrderItems, searchAvailableSalesOrderItems,
   type AvailableSalesOrderItem, type AvailableSalesOrderGroup
@@ -190,7 +191,8 @@ const displayRows = computed(() => {
 })
 
 const selectedCount = computed(() => Object.values(selectedIds).filter(Boolean).length)
-const isRefundOnly = computed(() => ['REFUND_ONLY', '仅退款'].includes(String(props.returnMethod || '').trim()))
+const requestReturnMethod = computed(() => resolveReturnMethod(props.returnMethod))
+const isRefundOnly = computed(() => requestReturnMethod.value === 'REFUND_ONLY')
 
 // 当前已锁定的销售订单ID（后端要求同一退货单只能对应一个销售订单）
 // 优先使用主表单已添加明细的订单（跨弹窗会话持续生效），其次取本次会话内首次勾选的订单
@@ -266,13 +268,20 @@ const lockedOrderNo = computed<string>(() => {
 })
 
 async function loadData() {
+  const returnMethod = requestReturnMethod.value
+  if (!returnMethod) {
+    ElMessage.warning('请先选择退货方式')
+    groups.value = []
+    flatItems.value = []
+    return
+  }
   if (!props.customerId) return
   loading.value = true
   const minDelay = new Promise(resolve => setTimeout(resolve, 200))
   try {
     const res = await getAvailableSalesOrderItems({
       customer_id: props.customerId,
-      ...(isRefundOnly.value ? { return_method: 'REFUND_ONLY' as const } : {}),
+      return_method: returnMethod,
       page: 1,
       page_size: 100,
     })
@@ -339,6 +348,12 @@ function onSearch() {
 }
 
 async function doSearch() {
+  const returnMethod = requestReturnMethod.value
+  if (!returnMethod) {
+    ElMessage.warning('请先选择退货方式')
+    flatItems.value = []
+    return
+  }
   if (!props.customerId) return
   const kw = filterKeyword.value.trim()
   const orderNo = filterOrderNo.value.trim()
@@ -354,7 +369,7 @@ async function doSearch() {
     if (orderNo) { fields.push('sales_order_no'); values['sales_order_no'] = orderNo }
     const res = await searchAvailableSalesOrderItems({
       customer_id: props.customerId,
-      ...(isRefundOnly.value ? { return_method: 'REFUND_ONLY' as const } : {}),
+      return_method: returnMethod,
       search_field: JSON.stringify(fields),
       search_value: JSON.stringify(values),
       page: 1,
