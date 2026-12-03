@@ -1,13 +1,27 @@
 <template>
-  <el-dialog v-model="visible" :title="`打印${catalogue?.title || '单据'}`" width="1520px" top="3vh"
-    class="pdf-export-dialog" :close-on-click-modal="false" append-to-body>
+  <el-dialog
+    v-model="visible"
+    :title="`打印${catalogue?.title || '单据'}`"
+    width="min(1520px, calc(100vw - 32px))"
+    top="3vh"
+    class="pdf-export-dialog"
+    :close-on-click-modal="false"
+    append-to-body
+  >
     <div v-if="defaultsLoading" class="pdf-default-status" role="status">正在读取公司默认打印方案…</div>
     <el-alert v-else-if="defaultsError" :title="defaultsError" type="error" :closable="false" show-icon>
       <el-button link type="primary" @click="loadDefaults">重新加载默认方案</el-button>
     </el-alert>
-    <PdfExportEditor v-else-if="initialShownFields" ref="editorRef" :model-value="visible"
-      :kind="kind" :bill-id="billId" :bill-no="billNo" :preview-fetcher="previewFetcher"
-      :initial-shown-fields="initialShownFields" />
+    <PdfExportEditor
+      v-else-if="initialShownFields"
+      ref="editorRef"
+      :model-value="visible"
+      :kind="kind"
+      :bill-id="billId"
+      :bill-no="billNo"
+      :preview-fetcher="previewFetcher"
+      :initial-shown-fields="initialShownFields"
+    />
     <template #footer>
       <el-button :disabled="submitting" @click="visible = false">取消</el-button>
       <el-button :disabled="!ready || submitting" @click="editorRef?.resetAll()">恢复默认勾选</el-button>
@@ -72,8 +86,12 @@ function onConfirm() {
   try {
     const shown = validatePdfShownFields(catalogue.value, editorRef.value.getShownFields())
     emit('confirm', buildPdfExportSnapshot({
-      kind: props.kind, billId: props.billId, billNo: props.billNo,
-      hideFields: shownToHidden(catalogue.value, shown), hideSections: [],
+      kind: props.kind,
+      billId: props.billId,
+      billNo: props.billNo,
+      hideFields: shownToHidden(catalogue.value, shown),
+      hideSections: [],
+      pageOrientation: editorRef.value.getPageOrientation(),
     }))
   } catch (error: any) { showErrorDialog(error.message) }
 }

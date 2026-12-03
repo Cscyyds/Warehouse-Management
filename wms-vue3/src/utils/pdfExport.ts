@@ -11,20 +11,22 @@
  *    下载期间复选状态变化不得影响已发请求的保存名。
  */
 import { getPdfCatalogue, type PdfDocKind } from '@/config/pdfExportOptions'
+import type { PdfPageOrientation, PdfRequestOptions } from '@/api/modules/documentPdf'
 
 /** 一次导出的不可变快照；确认后不再读取界面状态 */
 export interface PdfExportSnapshot {
-  kind: PdfDocKind
+  readonly kind: PdfDocKind
   /** 单据业务 ID（purchase_order_id / sales_order_id / customer_order_id） */
-  billId: string
+  readonly billId: string
   /** 用于默认文件名的单号；拿不到时传空串 */
-  billNo: string
-  hideFields: string[]
-  hideSections: string[]
+  readonly billNo: string
+  readonly hideFields: readonly string[]
+  readonly hideSections: readonly string[]
+  readonly pageOrientation: PdfPageOrientation
   /** 本次实际保存文件名（已按是否隐藏单号结算） */
-  fileName: string
+  readonly fileName: string
   /** en 若本次隐藏了单号，保存名不再含单号 */
-  orderNoHidden: boolean
+  readonly orderNoHidden: boolean
 }
 
 export interface BuildSnapshotInput {
@@ -33,6 +35,7 @@ export interface BuildSnapshotInput {
   billNo?: string | null
   hideFields?: Iterable<string>
   hideSections?: Iterable<string>
+  pageOrientation?: PdfPageOrientation
 }
 
 /** 去重 + 去空白，保持后端要求的「大小写敏感、值去首尾空格」 */
@@ -75,28 +78,27 @@ export function buildPdfExportSnapshot(input: BuildSnapshotInput): PdfExportSnap
     fileName = suffix ? `${title}_${suffix}.pdf` : fallback
   }
 
-  return {
+  return Object.freeze({
     kind: input.kind,
     billId: String(input.billId ?? '').trim(),
     billNo,
-    hideFields,
-    hideSections,
+    hideFields: Object.freeze(hideFields),
+    hideSections: Object.freeze(hideSections),
+    pageOrientation: input.pageOrientation ?? 'portrait',
     fileName,
     orderNoHidden,
-  }
+  })
 }
 
 /**
  * 把快照转成请求参数。
  * 数组原样保留（不 join、不 JSON.stringify），由 api 层的 paramsSerializer 展开为重复键。
  */
-export function snapshotToRequestParams(snapshot: PdfExportSnapshot): {
-  hide_fields?: string[]
-  hide_sections?: string[]
-} {
-  const params: { hide_fields?: string[]; hide_sections?: string[] } = {}
+export function snapshotToRequestParams(snapshot: PdfExportSnapshot): PdfRequestOptions {
+  const params: PdfRequestOptions = {}
   if (snapshot.hideFields.length) params.hide_fields = [...snapshot.hideFields]
   if (snapshot.hideSections.length) params.hide_sections = [...snapshot.hideSections]
+  if (snapshot.pageOrientation && snapshot.pageOrientation !== 'portrait') params.page_orientation = snapshot.pageOrientation
   return params
 }
 

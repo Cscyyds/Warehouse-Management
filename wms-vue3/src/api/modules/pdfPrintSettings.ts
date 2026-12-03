@@ -1,6 +1,7 @@
 import { get, post } from '@/utils/request'
 import type { ApiResponse } from '@/utils/request'
 import type { PdfDocKind } from '@/config/pdfExportOptions'
+import { requestDocumentPdf, type PdfRequestOptions } from '@/api/modules/documentPdf'
 
 export interface PdfPrintSetting {
   doc_kind: PdfDocKind
@@ -19,6 +20,10 @@ export function getEffectivePdfPrintSetting(doc_kind: PdfDocKind): Promise<ApiRe
 
 export function getPdfPrintSettings(): Promise<ApiResponse<{ items: PdfPrintSetting[] }>> {
   return get('/api/v1/tenant-pdf-print-settings/list', undefined, { silent: true })
+}
+
+export function previewPdfPrintSettingTemplate(doc_kind: PdfDocKind, options?: PdfRequestOptions): Promise<Blob> {
+  return requestDocumentPdf('/api/v1/tenant-pdf-print-settings/preview', 'doc_kind', doc_kind, options)
 }
 
 export function savePdfPrintSetting(data: {

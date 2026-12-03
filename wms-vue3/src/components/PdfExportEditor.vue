@@ -1,13 +1,15 @@
 <template>
-  <div class="pdf-editor">
+  <div class="pdf-editor" :class="{ 'is-configuration': configurationMode }">
 <!-- 左右两栏：左预览、右选择。预览用同一组参数渲染，所见即所得 -->
     <div class="pdf-layout">
       <!-- 左侧：实时 PDF 预览（浏览器内置阅读器 iframe） -->
       <aside class="pdf-preview">
         <div class="pdf-preview__head">
           <span class="pdf-preview__title">预览</span>
-          <span v-if="previewStale || preview.loading" class="pdf-preview__hint">渲染中…</span>
-          <span v-else-if="preview.error" class="pdf-preview__hint is-error">预览失败</span>
+          <span v-if="preview.error" class="pdf-preview__hint is-error" :title="preview.error">预览失败
+            <el-button v-if="hasAnyLayer" link size="small" :disabled="submitting" @click="retryPreview">重试</el-button>
+          </span>
+          <span v-else-if="previewStale || preview.loading" class="pdf-preview__hint">渲染中…</span>
           <span v-else-if="previewInSync" class="pdf-preview__hint">{{ configurationMode ? '与当前勾选一致' : '与下载内容一致' }}</span>
           <span v-else class="pdf-preview__hint">暂无预览</span>
         </div>
@@ -49,7 +51,7 @@
           </div>
           <div v-else-if="!hasAnyLayer && !previewBusy" class="pdf-preview__empty">
             <el-icon><Document /></el-icon>
-            <span>{{ configurationMode ? '选择一张单据预览当前字段方案' : '暂无预览' }}</span>
+            <span>{{ configurationMode ? '暂无模板示例预览' : '暂无预览' }}</span>
           </div>
         </div>
         <p class="pdf-preview__foot">预览随右侧选择实时更新；下拉或滚动可查看多页。</p>
@@ -121,6 +123,7 @@
 
 <script setup lang="ts">
 import { fetchWithSafeErrors } from '@/utils/serverErrorDisplay'
+import type { PdfPageOrientation } from '@/api/modules/documentPdf'
 import { computed, onActivated, onDeactivated, onBeforeUnmount, ref, watch } from 'vue'
 import { QuestionFilled, Loading, Document } from '@element-plus/icons-vue'
 import {
@@ -164,6 +167,7 @@ const catalogue = computed(() => getPdfCatalogue(props.kind))
  */
 const shownFields = ref<string[]>([])
 const submitting = ref(false)
+const pageOrientation = ref<PdfPageOrientation>('portrait')
 
 /* ── 区域 ↔ 字段联动 ── */
 
@@ -257,6 +261,7 @@ function resetState() {
   const cat = catalogue.value
   // 优先使用已读取的公司方案；独立使用时沿用该单据的内置默认。
   shownFields.value = props.initialShownFields ? [...props.initialShownFields] : cat ? defaultShownFields(cat) : []
+  pageOrientation.value = 'portrait'
   submitting.value = false
 }
 
@@ -316,7 +321,7 @@ const previewInSync = computed(() => {
 const previewStale = computed(() => hasAnyLayer.value && !previewInSync.value)
 
 /** 预览忙：请求中或新图未就绪，用于角落提示 */
-const previewBusy = computed(() => preview.value.loading || previewStale.value)
+const previewBusy = computed(() => !preview.value.error && (preview.value.loading || previewStale.value))
 
 /**
  * 给 PDF URL 追加阅读器视图参数。
@@ -339,11 +344,12 @@ function iframeSrc(url: string): string {
 function currentParamsKey(): string {
   const fields = [...hideFields.value].sort().join(',')
   const sections = [...hideSections.value].sort().join(',')
-  return `${props.kind}|${props.billId}|${fields}|${sections}`
+  return `${props.kind}|${props.billId}|${pageOrientation.value}|${fields}|${sections}`
 }
 
 /** 最近一次已发出的请求指纹 */
 let requestedKey = ''
+let lastConvertedUrl = ''
 
 /** 预览控制器：防抖 + 竞态保护 + object URL 回收 */
 let previewController: ReturnType<typeof createPdfPreviewController> | null = null
@@ -360,6 +366,7 @@ function currentPreviewRequest(): PdfPreviewRequest | null {
     billNo: props.billNo,
     hideFields: hideFields.value,
     hideSections: hideSections.value,
+    pageOrientation: pageOrientation.value,
   })
   return snapshotToPreviewRequest(snap)
 }
@@ -398,6 +405,7 @@ function teardownPreview() {
   previewDataUrl.value = ''
   renderedKey.value = ''
   requestedKey = ''
+  lastConvertedUrl = ''
   previewLayers.value = previewLayers.value.map(() => ({ src: '', visible: false, key: '', loaded: false, token: 0 }))
   activeLayerIndex = 0
 }
@@ -413,9 +421,12 @@ function setupPreview() {
         previewDataUrl.value = ''
         return
       }
+      // Loading/error states carry the old URL. Never relabel that PDF as the new selection.
+      if (state.loading || state.error || state.url === lastConvertedUrl) return
+      lastConvertedUrl = state.url
       const keyAtRender = requestedKey
       void convertPreviewUrl(state.url).then((dataUrl) => {
-        if (!dataUrl) return
+        if (!dataUrl || !props.modelValue || keyAtRender !== currentParamsKey()) return
         pushPreviewLayer(dataUrl, keyAtRender)
       })
     },
@@ -453,6 +464,7 @@ function onLayerLoaded(index: number) {
     if (index !== activeLayerIndex) return
     const current = previewLayers.value[index]
     if (!current || !current.src || current.key !== pendingKey) return
+    if (!props.modelValue || pendingKey !== currentParamsKey()) return
     previewLayers.value = previewLayers.value.map((l, i) => ({ ...l, visible: i === index }))
     renderedKey.value = pendingKey
   }, PREVIEW_RENDER_SETTLE_MS)
@@ -479,7 +491,7 @@ async function convertPreviewUrl(url: string): Promise<string> {
 
 /** 勾选变化 → 触发预览刷新（内部自带防抖） */
 watch(
-  () => [hideFields.value.join(','), hideSections.value.join(',')],
+  () => [hideFields.value.join(','), hideSections.value.join(','), pageOrientation.value],
   () => {
     if (!props.modelValue) return
     refreshPreview()
@@ -552,19 +564,25 @@ watch(() => props.initialShownFields, () => {
 })
 watch(shownFields, fields => emit('change', [...fields]))
 
-defineExpose({ finish, startSubmitting, resetAll, getShownFields: () => [...shownFields.value] })
+defineExpose({
+  finish,
+  startSubmitting,
+  resetAll,
+  getShownFields: () => [...shownFields.value],
+  getPageOrientation: () => pageOrientation.value,
+})
 </script>
 
 <style scoped>
 /* 左右两栏：预览占 54%，勾选区自适应；窗口加宽后 PDF 页面渲染得更清楚 */
 .pdf-layout {
   display: grid;
-  grid-template-columns: minmax(560px, 54%) 1fr;
+  grid-template-columns: minmax(400px, 54%) 1fr;
   gap: 16px;
   /* stretch：让两列同高（预览区跟随右侧勾选区的实际高度） */
   align-items: stretch;
-  /* 预览需要看整页，高度上限放宽到 84vh */
-  max-height: 84vh;
+  /* 弹窗内避免顶出视口，独立配置页放宽到 84vh */
+  max-height: min(74vh, calc(100vh - 180px));
 }
 .pdf-options {
   min-width: 0;
@@ -572,6 +590,13 @@ defineExpose({ finish, startSubmitting, resetAll, getShownFields: () => [...show
   flex-direction: column;
   /* 右栏内容可滚动，高度参与 grid 拉伸计算 */
   overflow-y: auto;
+  max-height: min(74vh, calc(100vh - 180px));
+}
+.pdf-editor.is-configuration .pdf-layout {
+  grid-template-columns: minmax(560px, 54%) 1fr;
+  max-height: 84vh;
+}
+.pdf-editor.is-configuration .pdf-options {
   max-height: 84vh;
 }
 
@@ -850,9 +875,15 @@ defineExpose({ finish, startSubmitting, resetAll, getShownFields: () => [...show
 .field-tip { margin-left: 4px; font-size: 15px; color: var(--text-tertiary); cursor: help; }
 
 .pdf-editor { min-width: 0; }
+@media (max-width: 1000px) {
+  .pdf-layout { grid-template-columns: minmax(0, 1fr); overflow-y: auto; }
+  .pdf-preview { min-height: 30vh; }
+  .pdf-preview__stage { min-height: 24vh; }
+  .pdf-options { max-height: 36vh; }
+}
 @media (max-width: 1100px) {
-  .pdf-layout { grid-template-columns: 1fr; max-height: none; }
-  .pdf-preview { min-height: 480px; }
-  .pdf-options { max-height: none; }
+  .pdf-editor.is-configuration .pdf-layout { grid-template-columns: 1fr; max-height: none; overflow-y: visible; }
+  .pdf-editor.is-configuration .pdf-preview { min-height: 480px; }
+  .pdf-editor.is-configuration .pdf-options { max-height: none; }
 }
 </style>

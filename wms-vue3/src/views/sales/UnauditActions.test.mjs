@@ -32,6 +32,9 @@ function harness({ cancel = false, rejectPost = false } = {}) {
   }
   const api = {}
   for (const source of apiSources) new Function('require', 'exports', source)(name => {
+    if (name === '@/api/modules/documentPdf') {
+      return { requestDocumentPdf: () => { throw new Error('unexpected PDF request') } }
+    }
     assert.equal(name, '@/utils/request')
     return request
   }, api)

@@ -67,8 +67,9 @@ export const ENDPOINT_PERM_OVERRIDES: Record<string, string[]> = {
   'GET /api/v1/amap/input-tips': ['perm_del_origin_query'],
   'GET /api/v1/amap/place-detail': ['perm_del_origin_query'],
   // effective 按 doc_kind 在后端复用对应 PDF 权限；不授予设置页管理权限。
-  'GET /api/v1/tenant-pdf-print-settings/effective': ['perm_api_pur_print_order_pdf', 'perm_api_sales_print_order_pdf', 'perm_api_customer_order_print_pdf'],
+  'GET /api/v1/tenant-pdf-print-settings/effective': ['perm_api_pur_print_order_pdf', 'perm_api_sales_print_order_pdf', 'perm_api_customer_order_print_pdf', 'perm_api_fin_collection_pdf', 'perm_api_fin_monthly_receipt_pdf', 'perm_api_fin_precollection_pdf', 'perm_api_fin_other_receipt_pdf', 'perm_api_fin_payment_pdf', 'perm_api_fin_monthly_payment_pdf', 'perm_api_fin_prepayment_pdf', 'perm_api_fin_other_payment_pdf'],
   'GET /api/v1/tenant-pdf-print-settings/list': ['perm_pdf_print_settings_view', 'perm_pdf_print_settings_manage'],
+  'GET /api/v1/tenant-pdf-print-settings/preview': ['perm_pdf_print_settings_view', 'perm_pdf_print_settings_manage'],
   'POST /api/v1/tenant-pdf-print-settings/update': ['perm_pdf_print_settings_manage'],
   // 原生配送任务；对应 docs/migrations/20261128_native_delivery.sql，部署时须登记。
   'GET /api/v1/tenant-delivery-tasks/eligible-orders': ['perm_api_del_eligible_orders'],

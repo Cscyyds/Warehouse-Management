@@ -13,7 +13,11 @@
  */
 
 /** 单据类型 → 目录键（后端三接口与页面入口一一对应） */
-export type PdfDocKind = 'purchase' | 'sales' | 'customerOrder'
+import { FINANCE_PDF_CATALOGUE_DATA } from '@/config/financePdfCatalogue.generated'
+
+export type FinancePdfDocKind = 'collectionReceipt' | 'monthlyReceipt' | 'precollection' | 'otherReceipt'
+  | 'paymentOrder' | 'monthlyPayment' | 'prepayment' | 'otherPayment'
+export type PdfDocKind = 'purchase' | 'sales' | 'customerOrder' | FinancePdfDocKind
 
 export interface PdfFieldOption {
   /** 后端 hide_fields 值，大小写敏感，不要改 */
@@ -316,10 +320,33 @@ const CUSTOMER_ORDER: PdfDocCatalogue = {
   moneyFields: [],
 }
 
+const FINANCE_CATALOGUES = Object.fromEntries(FINANCE_PDF_CATALOGUE_DATA.map(raw => {
+  const field = (item: typeof raw.fields[number]): PdfFieldOption => ({
+    key: item.key, label: item.label, money: item.money, defaultShow: item.defaultShow,
+    ...(item.variants.length ? { note: `仅${item.variants.map(key => raw.variantLabels[key]).join('、')}适用` } : {}),
+  })
+  const catalogue: PdfDocCatalogue = {
+    kind: raw.kind as FinancePdfDocKind, title: raw.title, hasMoney: true,
+    fallbackFileName: `${raw.title}.pdf`, common: COMMON,
+    sections: raw.sections.filter(section => section.key !== 'amounts').map(section => ({
+      ...section,
+      label: section.key === 'notes' ? '备注/落款区' : section.label,
+      fields: section.key === 'basic'
+        ? [...section.fields, ...(raw.sections.find(item => item.key === 'amounts')?.fields ?? [])]
+        : [...section.fields],
+    })),
+    orderFields: raw.fields.filter(item => item.section !== 'items').map(field),
+    itemFields: raw.fields.filter(item => item.section === 'items').map(field),
+    moneyFields: [...raw.moneyFields],
+  }
+  return [raw.kind, catalogue]
+})) as Record<FinancePdfDocKind, PdfDocCatalogue>
+
 export const PDF_CATALOGUES: Record<PdfDocKind, PdfDocCatalogue> = {
   purchase: PURCHASE,
   sales: SALES,
   customerOrder: CUSTOMER_ORDER,
+  ...FINANCE_CATALOGUES,
 }
 
 /** 取目录；未知类型返回 null，调用方降级为「不弹窗、直接下载」 */

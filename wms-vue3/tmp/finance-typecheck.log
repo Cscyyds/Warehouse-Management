@@ -1,0 +1,10 @@
+23:32:09 - Projects in this build: 
+    * tsconfig.node.json
+    * tsconfig.json
+
+23:32:09 - Project 'tsconfig.node.json' is up to date because newest input 'vite.config.ts' is older than output 'tsconfig.node.tsbuildinfo'
+
+23:32:09 - Project 'tsconfig.json' is out of date because output file 'src/main.js' does not exist
+
+23:32:09 - Building project 'D:/星矩链动/WMS-AI仓储系统/Warehouse-Management/wms-vue3/tsconfig.json'...
+

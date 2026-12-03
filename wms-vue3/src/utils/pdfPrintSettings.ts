@@ -5,13 +5,66 @@ import {
 import type { PdfPrintSetting } from '@/api/modules/pdfPrintSettings'
 
 export const PDF_CATALOGUE_VERSION = 1
-export const PDF_PRINT_TITLES: Record<PdfDocKind, string> = {
-  purchase: '采购订单', sales: '销售订单', customerOrder: '客户订货单',
+
+export type PdfPrintSettingGroupKey = 'order' | 'finance'
+
+export interface PdfPrintSettingGroup {
+  readonly key: PdfPrintSettingGroupKey
+  readonly label: string
+  readonly kinds: readonly PdfDocKind[]
 }
+
+export const PDF_PRINT_SETTING_GROUPS: readonly PdfPrintSettingGroup[] = [
+  {
+    key: 'order',
+    label: '订单单据',
+    kinds: ['purchase', 'sales', 'customerOrder'],
+  },
+  {
+    key: 'finance',
+    label: '财务单据',
+    kinds: [
+      'collectionReceipt',
+      'monthlyReceipt',
+      'precollection',
+      'otherReceipt',
+      'paymentOrder',
+      'monthlyPayment',
+      'prepayment',
+      'otherPayment',
+    ],
+  },
+] as const
+
+export const PDF_PRINT_SETTING_KINDS: readonly PdfDocKind[] =
+  PDF_PRINT_SETTING_GROUPS.flatMap(group => [...group.kinds])
+
+export const PDF_PRINT_TITLES: Record<PdfDocKind, string> = {
+  purchase: '采购订单',
+  sales: '销售订单',
+  customerOrder: '客户订货单',
+  collectionReceipt: '收款单',
+  monthlyReceipt: '月结收款单',
+  precollection: '客户预存款单',
+  otherReceipt: '其他收款单',
+  paymentOrder: '付款单',
+  monthlyPayment: '月结付款单',
+  prepayment: '供应商预存款单',
+  otherPayment: '其他付款单',
+}
+
 export const PDF_PRINT_ENDPOINTS: Record<PdfDocKind, string> = {
   purchase: 'GET /api/v1/tenant-purchase-orders/print/pdf',
   sales: 'GET /api/v1/tenant-sales-orders/print/pdf',
   customerOrder: 'GET /api/v1/tenant-customer-orders/print/pdf',
+  collectionReceipt: 'GET /api/v1/tenant-finance/collection-receipts/print/pdf',
+  monthlyReceipt: 'GET /api/v1/tenant-finance/monthly-receipt-orders/print/pdf',
+  precollection: 'GET /api/v1/tenant-finance/precollection-orders/print/pdf',
+  otherReceipt: 'GET /api/v1/tenant-finance/other-receipts/print/pdf',
+  paymentOrder: 'GET /api/v1/tenant-finance/payment-orders/print/pdf',
+  monthlyPayment: 'GET /api/v1/tenant-finance/monthly-payment-orders/print/pdf',
+  prepayment: 'GET /api/v1/tenant-finance/prepayment-orders/print/pdf',
+  otherPayment: 'GET /api/v1/tenant-finance/other-payments/print/pdf',
 }
 
 /** 严格校验后再初始化预览，失败时禁止回退为全显示。 */

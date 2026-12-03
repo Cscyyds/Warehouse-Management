@@ -43,3 +43,27 @@ test('PDF请求等待期间切换页面或登录，不保存迟到的文件或�
     assert.deepEqual(h.saved, []); assert.deepEqual(h.success, []); assert.deepEqual(h.errors, [])
   } finally { h.close() }
 })
+
+test('读取错误Blob期间切换会话也不弹旧会话错误', { timeout: 2000 }, async () => {
+  const h = harness()
+  let release, started, current = true
+  const reading = new Promise(resolve => { started = resolve })
+  const gate = new Promise(resolve => { release = resolve })
+  const blob = new Blob([JSON.stringify({ detail: { message: '旧会话的权限错误' } })], { type: 'application/json' })
+  const originalSlice = blob.slice.bind(blob)
+  blob.slice = (...args) => {
+    const part = originalSlice(...args)
+    const originalText = part.text.bind(part)
+    part.text = async () => { started(); await gate; return originalText() }
+    return part
+  }
+  try {
+    const pending = h.downloadPdf({ request: async () => { throw { response: { data: blob } } }, fileName: '旧单据.pdf', isCurrent: () => current })
+    await reading
+    current = false
+    release()
+    await pending
+    assert.deepEqual(h.errors, [])
+    assert.deepEqual(h.saved, [])
+  } finally { h.close() }
+})

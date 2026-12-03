@@ -81,7 +81,8 @@
         </el-table-column>
         <el-table-column class-name="wms-table-actions" label="操作" :width="Math.max(300, Number(260) || 0)" fixed="right" align="center">
           <template #default="{ row }">
-            <TableRowActions><el-button v-perm="'POST /api/v1/tenant-finance/precollection-orders/update'" link type="primary" size="small" @click="handleEdit(row)">编辑</el-button>
+            <TableRowActions><el-button v-perm="'GET /api/v1/tenant-finance/precollection-orders/print/pdf'" :loading="printingId === row.precollection_order_id" link type="primary" size="small" @click="openPdf(row.precollection_order_id, row.precollection_no)">打印</el-button>
+            <el-button v-perm="'POST /api/v1/tenant-finance/precollection-orders/update'" link type="primary" size="small" @click="handleEdit(row)">编辑</el-button>
             <el-button v-perm="'GET /api/v1/tenant-finance/precollection-orders/detail'" link type="primary" size="small" @click="handleItems(row)">明细</el-button>
             <el-button v-perm="'POST /api/v1/tenant-finance/precollection-orders/void'" link type="warning" size="small" @click="handleVoid(row)" :disabled="row.status === 2">作废</el-button></TableRowActions>
           </template>
@@ -95,9 +96,17 @@
     :order="itemDialogOrder"
     @changed="loadData"
   />
+  <PdfExportDialog
+    ref="pdfDialogRef" v-model="pdfDialog.visible" kind="precollection"
+    :bill-id="pdfDialog.billId" :bill-no="pdfDialog.billNo"
+    :preview-fetcher="previewPdf" @confirm="onPdfDialogConfirm"
+  />
+
 </template>
 
 <script setup lang="ts">
+import PdfExportDialog from '@/components/PdfExportDialog.vue'
+import { useFinancePdfExport } from '@/composables/useFinancePdfExport'
 import { onSearchEnter } from '@/utils/searchEnter'
 import { confirmAction } from '@/utils/actionDialog'
 import { showErrorDialog } from '@/utils/errorFeedback'
@@ -116,6 +125,8 @@ import PrecollectionItemDialog from './PrecollectionItemDialog.vue'
 import { useTableSort } from '@/composables/useTableSort'
 import { formatTableDate } from '@/utils/date'
 import { global_opt_width } from '@/utils/data'
+
+const { pdfDialog, pdfDialogRef, printingId, openPdf, previewPdf, onPdfDialogConfirm } = useFinancePdfExport('precollection')
 
 const router = useRouter()
 const tableData = ref<PrecollectionOrderListItem[]>([])

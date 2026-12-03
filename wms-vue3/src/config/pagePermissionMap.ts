@@ -276,32 +276,32 @@ const FIN_SUBJECT_WRITE = ['perm_api_fin_create_subject', 'perm_api_fin_update_s
 const FIN_BANK_VIEW = ['perm_api_fin_list_bank', 'perm_api_fin_search_bank', 'perm_api_fin_detail_bank']
 const FIN_BANK_WRITE = ['perm_api_fin_create_bank', 'perm_api_fin_update_bank', 'perm_api_fin_delete_bank', 'perm_api_fin_bank_attachments_delete', 'perm_api_fin_bank_images_delete']
 
-const FIN_OTHER_RECEIPT_VIEW = ['perm_api_fin_list_other_receipt', 'perm_api_fin_search_other_receipt', 'perm_api_fin_detail_other_receipt']
+const FIN_OTHER_RECEIPT_VIEW = ['perm_api_fin_other_receipt_pdf', 'perm_api_fin_list_other_receipt', 'perm_api_fin_search_other_receipt', 'perm_api_fin_detail_other_receipt']
 // refundable 2 码=其他收款单「引用可退款退货单」选单（本页归属，采购退货单列表以 deps 引用）
 const FIN_OTHER_RECEIPT_WRITE = ['perm_api_fin_create_other_receipt', 'perm_api_fin_update_other_receipt', 'perm_api_fin_delete_other_receipt', 'perm_api_fin_void_other_receipt', 'perm_api_fin_other_receipt_files_delete', 'perm_api_fin_pur_returns_refundable', 'perm_api_fin_pur_returns_refundable_search']
 
-const FIN_COLLECTION_VIEW = ['perm_api_fin_list_collection', 'perm_api_fin_search_collection', 'perm_api_fin_detail_collection']
+const FIN_COLLECTION_VIEW = ['perm_api_fin_collection_pdf', 'perm_api_fin_list_collection', 'perm_api_fin_search_collection', 'perm_api_fin_detail_collection']
 // unpaid 2 码=收款单「未收销售订单」选单（本页归属，月结收款/对账单以 deps 引用）
 const FIN_COLLECTION_WRITE = ['perm_api_fin_create_collection', 'perm_api_fin_update_collection', 'perm_api_fin_delete_collection', 'perm_api_fin_void_collection', 'perm_api_fin_collection_files_delete', 'perm_api_fin_collection_items_add', 'perm_api_fin_collection_items_update', 'perm_api_fin_collection_items_delete', 'perm_api_fin_unpaid_sales_orders', 'perm_api_fin_unpaid_sales_orders_search']
 
-const FIN_MONTHLY_RECEIPT_VIEW = ['perm_api_fin_list_monthly_receipt', 'perm_api_fin_search_monthly_receipt', 'perm_api_fin_detail_monthly_receipt']
+const FIN_MONTHLY_RECEIPT_VIEW = ['perm_api_fin_monthly_receipt_pdf', 'perm_api_fin_list_monthly_receipt', 'perm_api_fin_search_monthly_receipt', 'perm_api_fin_detail_monthly_receipt']
 // payable 2 码=月结收款「应付退货单」选单（本页归属，销售对账单以 deps 引用）
 const FIN_MONTHLY_RECEIPT_WRITE = ['perm_api_fin_create_monthly_receipt', 'perm_api_fin_update_monthly_receipt', 'perm_api_fin_delete_monthly_receipt', 'perm_api_fin_void_monthly_receipt', 'perm_api_fin_monthly_receipt_files_delete', 'perm_api_fin_monthly_receipt_items_add', 'perm_api_fin_monthly_receipt_items_update', 'perm_api_fin_monthly_receipt_items_delete', 'perm_api_fin_monthly_receipt_return_items_add', 'perm_api_fin_monthly_receipt_return_items_update', 'perm_api_fin_monthly_receipt_return_items_delete', 'perm_api_fin_payable_sales_returns', 'perm_api_fin_payable_sales_returns_search']
 
-const FIN_PRECOLLECTION_VIEW = ['perm_api_fin_list_precollection', 'perm_api_fin_search_precollection', 'perm_api_fin_detail_precollection']
+const FIN_PRECOLLECTION_VIEW = ['perm_api_fin_precollection_pdf', 'perm_api_fin_list_precollection', 'perm_api_fin_search_precollection', 'perm_api_fin_detail_precollection']
 const FIN_PRECOLLECTION_WRITE = ['perm_api_fin_create_precollection', 'perm_api_fin_update_precollection', 'perm_api_fin_delete_precollection', 'perm_api_fin_void_precollection', 'perm_api_fin_precollection_files_delete', 'perm_api_fin_precollection_items_add', 'perm_api_fin_precollection_items_update', 'perm_api_fin_precollection_items_delete']
 
-const FIN_PAYMENT_VIEW = ['perm_api_fin_list_payment', 'perm_api_fin_search_payment', 'perm_api_fin_detail_payment']
+const FIN_PAYMENT_VIEW = ['perm_api_fin_payment_pdf', 'perm_api_fin_list_payment', 'perm_api_fin_search_payment', 'perm_api_fin_detail_payment']
 // unpaid_po 2 码=付款单「未付采购订单」选单（本页归属）
 const FIN_PAYMENT_WRITE = ['perm_api_fin_create_payment', 'perm_api_fin_update_payment', 'perm_api_fin_delete_payment', 'perm_api_fin_void_payment', 'perm_api_fin_payment_files_delete', 'perm_api_fin_payment_items_add', 'perm_api_fin_payment_items_update', 'perm_api_fin_payment_items_delete', 'perm_api_fin_unpaid_purchase_orders', 'perm_api_fin_unpaid_purchase_orders_search']
 
-const FIN_MONTHLY_PAYMENT_VIEW = ['perm_api_fin_list_monthly_payment', 'perm_api_fin_search_monthly_payment', 'perm_api_fin_detail_monthly_payment']
+const FIN_MONTHLY_PAYMENT_VIEW = ['perm_api_fin_monthly_payment_pdf', 'perm_api_fin_list_monthly_payment', 'perm_api_fin_search_monthly_payment', 'perm_api_fin_detail_monthly_payment']
 const FIN_MONTHLY_PAYMENT_WRITE = ['perm_api_fin_create_monthly_payment', 'perm_api_fin_update_monthly_payment', 'perm_api_fin_delete_monthly_payment', 'perm_api_fin_void_monthly_payment', 'perm_api_fin_monthly_payment_files_delete', 'perm_api_fin_monthly_payment_items_add', 'perm_api_fin_monthly_payment_items_update', 'perm_api_fin_monthly_payment_items_delete', 'perm_api_fin_monthly_payment_return_items_add', 'perm_api_fin_monthly_payment_return_items_update', 'perm_api_fin_monthly_payment_return_items_delete']
 
-const FIN_PREPAYMENT_VIEW = ['perm_api_fin_list_prepayment', 'perm_api_fin_search_prepayment', 'perm_api_fin_detail_prepayment']
+const FIN_PREPAYMENT_VIEW = ['perm_api_fin_prepayment_pdf', 'perm_api_fin_list_prepayment', 'perm_api_fin_search_prepayment', 'perm_api_fin_detail_prepayment']
 const FIN_PREPAYMENT_WRITE = ['perm_api_fin_create_prepayment', 'perm_api_fin_update_prepayment', 'perm_api_fin_delete_prepayment', 'perm_api_fin_void_prepayment', 'perm_api_fin_prepayment_files_delete', 'perm_api_fin_prepayment_items_add', 'perm_api_fin_prepayment_items_update', 'perm_api_fin_prepayment_items_delete']
 
-const FIN_OTHER_PAYMENT_VIEW = ['perm_api_fin_list_other_payment', 'perm_api_fin_search_other_payment', 'perm_api_fin_detail_other_payment']
+const FIN_OTHER_PAYMENT_VIEW = ['perm_api_fin_other_payment_pdf', 'perm_api_fin_list_other_payment', 'perm_api_fin_search_other_payment', 'perm_api_fin_detail_other_payment']
 const FIN_OTHER_PAYMENT_WRITE = ['perm_api_fin_create_other_payment', 'perm_api_fin_update_other_payment', 'perm_api_fin_delete_other_payment', 'perm_api_fin_void_other_payment', 'perm_api_fin_other_payment_files_delete']
 
 // ── 配送管理（发货/物流/司机/车辆）───────────────────────────────
