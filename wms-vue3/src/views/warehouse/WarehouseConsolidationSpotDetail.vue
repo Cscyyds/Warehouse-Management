@@ -99,6 +99,7 @@
 
 <script setup lang="ts">
 import { ref, onMounted } from 'vue'
+import { useCachedListPage } from '@/composables/useCachedListPage'
 import { useRoute, useRouter } from 'vue-router'
 import { getConsolidationSpotDetail, type ConsolidationSpotDetail } from '@/api'
 import { formatTableDate } from '@/utils/date'
@@ -132,6 +133,7 @@ function openBarcodeUrl() {
   if (url) window.open(url, '_blank')
 }
 
+useCachedListPage(loadDetail)
 onMounted(() => { loadDetail() })
 </script>
 

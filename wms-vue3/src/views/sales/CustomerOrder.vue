@@ -58,9 +58,9 @@
               <el-button v-perm="'POST /api/v1/tenant-customer-orders/update'" link type="primary" size="small" @click="handleEdit(row)">编辑</el-button>
               <el-button v-perm="'GET /api/v1/tenant-customer-orders/detail'" link type="primary" size="small" @click="openDetail(row)">详情</el-button>
               <el-button v-perm="'GET /api/v1/tenant-customer-orders/print/pdf'" :loading="printingId === row.customer_order_id" link type="primary" size="small" @click="handlePrintPdf(row)">打印</el-button>
-              <el-button v-if="row.audit_status === 0" v-perm="'POST /api/v1/tenant-customer-orders/audit'" link type="success" size="small" @click="handleAudit(row, 1)">审核</el-button>
-              <el-button v-if="row.audit_status === 1" v-perm="'POST /api/v1/tenant-customer-orders/unaudit'" link type="warning" size="small" @click="handleAudit(row, 2)">反审核</el-button>
-              <el-button v-if="row.audit_status === 2 || row.audit_status === 3" v-perm="'POST /api/v1/tenant-customer-orders/audit'" link type="info" size="small" @click="handleAudit(row, 0)">重置</el-button>
+              <el-button data-wms-overflow="true" v-if="row.audit_status === 0" v-perm="'POST /api/v1/tenant-customer-orders/audit'" link type="success" size="small" @click="handleAudit(row, 1)">审核</el-button>
+              <el-button data-wms-overflow="true" v-if="row.audit_status === 1" v-perm="'POST /api/v1/tenant-customer-orders/unaudit'" link type="warning" size="small" @click="handleAudit(row, 2)">反审核</el-button>
+              <el-button data-wms-overflow="true" v-if="row.audit_status === 2 || row.audit_status === 3" v-perm="'POST /api/v1/tenant-customer-orders/audit'" link type="info" size="small" @click="handleAudit(row, 0)">重置</el-button>
               <el-button v-if="row.audit_status !== 1" v-perm="'POST /api/v1/tenant-customer-orders/delete'" link type="danger" size="small" @click="handleDelete(row)">删除</el-button>
             </div></TableRowActions>
           </template>

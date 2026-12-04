@@ -79,7 +79,9 @@
       <!-- 退货数量（步进器） -->
       <el-table-column label="退货数量" width="140" align="right" label-class-name="wms-required-column">
         <template #default="{ row }">
+          <span v-if="readonly">{{ row.return_qty ?? '—' }}</span>
           <el-input-number
+            v-else
             v-model="row.return_qty"
             :min="isRefundOnly ? 0 : minQty(row)"
             :max="isRefundOnly ? 0 : (Number(row.remaining) || 9999)"
@@ -95,7 +97,9 @@
       <!-- 退货单价 -->
       <el-table-column :label="isRefundOnly ? '退款金额' : '退货单价'" width="130" align="right" label-class-name="wms-required-column">
         <template #default="{ row }">
+          <span v-if="readonly">{{ row.return_price ?? '—' }}</span>
           <el-input-number
+            v-else
             v-model="row.return_price"
             :min="isRefundOnly ? 0.01 : 0"
             :max="isRefundOnly ? Number(row.remaining_refund_only_amount) : undefined"
@@ -191,8 +195,10 @@
         </template>
       </el-table-column>
 
+      <slot name="amount-columns" />
+
       <!-- 操作 -->
-      <el-table-column class-name="wms-table-actions" label="操作" :width="Math.max(300, Number(global_opt_width) || 0)" align="center" fixed="right">
+      <el-table-column v-if="!readonly" class-name="wms-table-actions" label="操作" :width="Math.max(300, Number(global_opt_width) || 0)" align="center" fixed="right">
         <template #default="{ row, $index }">
           <TableRowActions><el-tooltip :content="deleteTip(row)" placement="top">
             <el-button
@@ -228,6 +234,7 @@ import { Delete, Plus, ArrowDown } from '@element-plus/icons-vue'
 
 const props = withDefaults(defineProps<{
   rows: any[]
+  readonly?: boolean
   /** 第二个新增入口文案（无销售订单产品）；不传则不渲染 */
   extraAddLabel?: string
   /** 是否渲染「关联销售订单」新增入口（模式锁定为无销售订单时由父级置 false 隐藏） */
@@ -243,6 +250,7 @@ const props = withDefaults(defineProps<{
   canAddOrder: true,
   canAddNoOrder: true,
   orderWarehouseStatus: 0,
+  readonly: false,
 })
 const emit = defineEmits<{
   add: []
@@ -285,12 +293,15 @@ function isRowQtyOnly(row: any) {
   return !isNewRow(row) && !isRowLocked(row) && Number(row?.actual_in_stock_qty || 0) > 0
 }
 function canEditAll(row: any) {
+  if (props.readonly) return false
   return isNewRow(row) || (!isRowLocked(row) && !isRowQtyOnly(row))
 }
 function canEditQty(row: any) {
+  if (props.readonly) return false
   return isNewRow(row) || !isRowLocked(row)
 }
 function canDelete(row: any) {
+  if (props.readonly) return false
   return isNewRow(row) || (!isRowLocked(row) && !isRowQtyOnly(row))
 }
 /** 无单据货明细（无关联销售明细ID）：长度可录入；关联明细长度随上游销售明细快照，禁改 */
@@ -305,6 +316,7 @@ function isNoDocRow(row: any) {
  *  原值回传幂等放行，故锁控件后未改动的长度不会触发拦截。
  */
 function canEditLength(row: any) {
+  if (props.readonly) return false
   if (!isNoDocRow(row)) return false
   if (isNewRow(row)) return true
   return Number(props.orderWarehouseStatus || 0) === 0

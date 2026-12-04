@@ -1,4 +1,5 @@
 import { safeErrorText } from '../../../utils/serverErrorDisplay.ts'
+import type { EvidencePassage, TokenCount } from './hierarchy'
 /**
  * 数据中台知识问答（/ask）的 SSE 流解析。
  *
@@ -21,6 +22,13 @@ export interface AskSource {
   index: string
   origin?: Record<string, unknown>
   document_name?: string
+  parent_id?: string
+  parent_job_id?: string
+  parent_title?: string
+  hit_child_ids?: string[]
+  context_complete?: boolean
+  passages?: EvidencePassage[]
+  evidence_tokens?: TokenCount
 }
 
 export interface AskResult {
@@ -30,10 +38,12 @@ export interface AskResult {
   noEvidence: boolean
   finishReason: string | null
   usage: Record<string, unknown> | null
+  contextNotice: string
 }
 
 export interface AskStreamCallbacks {
   onSources?: (hits: AskSource[]) => void
+  onContextNotice?: (notice: string) => void
   /** 累计后的回答全文（不是单次增量）。 */
   onDelta?: (answer: string) => void
 }
@@ -48,10 +58,11 @@ export interface AskStreamState {
   error: string
   finishReason: string | null
   usage: Record<string, unknown> | null
+  contextNotice: string
 }
 
 export function createAskStreamState(): AskStreamState {
-  return { buffer: '', sources: [], answer: '', model: '', done: false, noEvidence: false, error: '', finishReason: null, usage: null }
+  return { buffer: '', sources: [], answer: '', model: '', done: false, noEvidence: false, error: '', finishReason: null, usage: null, contextNotice: '' }
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -70,6 +81,12 @@ function parseHits(value: unknown): AskSource[] {
     index: String(item.index ?? ''),
     origin: isRecord(item.origin) ? item.origin : undefined,
     document_name: typeof item.document_name === 'string' ? item.document_name : undefined,
+    parent_id: typeof item.parent_id === 'string' ? item.parent_id : undefined,
+    parent_job_id: typeof item.parent_job_id === 'string' ? item.parent_job_id : undefined,
+    parent_title: typeof item.parent_title === 'string' ? item.parent_title : undefined,
+    hit_child_ids: Array.isArray(item.hit_child_ids) ? item.hit_child_ids.filter((id): id is string => typeof id === 'string') : undefined,
+    context_complete: typeof item.context_complete === 'boolean' ? item.context_complete : undefined,
+    passages: Array.isArray(item.passages) ? item.passages.filter(isRecord).filter(part => typeof part.text === 'string').map(part => ({ kind: part.kind === 'context' ? 'context' as const : 'match' as const, text: String(part.text), parent_start: typeof part.parent_start === 'number' ? part.parent_start : undefined, parent_end: typeof part.parent_end === 'number' ? part.parent_end : undefined })) : undefined,
   }))
 }
 
@@ -100,6 +117,10 @@ function consumeEvent(state: AskStreamState, block: string, callbacks?: AskStrea
     data = isRecord(parsed) ? parsed : {}
   } catch {
     return
+  }
+  if (typeof data.context_notice === 'string') {
+    state.contextNotice = data.context_notice
+    callbacks?.onContextNotice?.(state.contextNotice)
   }
   if (event === 'sources') {
     state.sources = parseHits(data.hits)
@@ -137,5 +158,6 @@ export function finishAskStream(state: AskStreamState): AskResult {
     noEvidence: state.noEvidence,
     finishReason: state.finishReason,
     usage: state.usage,
+    contextNotice: state.contextNotice,
   }
 }

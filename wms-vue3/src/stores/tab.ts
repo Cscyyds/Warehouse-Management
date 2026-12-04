@@ -1,5 +1,5 @@
 import { defineStore } from 'pinia'
-import { ref, computed } from 'vue'
+import { ref } from 'vue'
 
 export interface TabItem {
   /** 标签唯一标识 + 跳转地址。对复用路由（如 /common/add）存 fullPath（含 type/id/mode），
@@ -18,17 +18,19 @@ export const useTabStore = defineStore('tab', () => {
   /**
    * 缓存失效计数（path → 递增 tick）：keep-alive 缓存页（MainLayout）把它拼进组件 key，
    * tick 变化 → 同 fullPath 下次进入强制重建实例，不复用旧缓存（旧草稿随之丢弃）。
-   * 触发时机：关闭标签（closeTab/closeOtherTabs/closeAllTabs）、表单保存成功（AddTemplate）。
+   * 表单保存成功时更新；关闭标签时删除记录并释放缓存，重开分配新版本。
    */
   const remountTicks = ref<Record<string, number>>({})
+  let nextVersion = 0
 
   function invalidateTab(path: string) {
-    remountTicks.value[path] = (remountTicks.value[path] || 0) + 1
+    if (tabs.value.some(tab => tab.path === path)) remountTicks.value[path] = ++nextVersion
   }
 
   function addTab(path: string, title: string) {
     const exists = tabs.value.find(t => t.path === path)
     if (!exists) {
+      remountTicks.value[path] = ++nextVersion
       tabs.value.push({ path, title, closable: true })
     } else if (exists.title !== title) {
       // 复用路由（/common/add）再次进入时刷新标题，区分「新增 xx」/「编辑 xx」
@@ -42,8 +44,8 @@ export const useTabStore = defineStore('tab', () => {
     if (index === -1 || !tabs.value[index].closable) return
 
     tabs.value.splice(index, 1)
-    // 标签已关：同 fullPath 的 keep-alive 缓存（未保存草稿）一并作废，重开为全新页面
-    invalidateTab(targetPath)
+    // 页面缓存随打开标签集合移除；版本记录也随之释放。重开分配新版本。
+    delete remountTicks.value[targetPath]
 
     if (activeTab.value === targetPath) {
       const newIndex = Math.min(index, tabs.value.length - 1)
@@ -52,13 +54,13 @@ export const useTabStore = defineStore('tab', () => {
   }
 
   function closeOtherTabs(keepPath: string) {
-    tabs.value.filter(t => t.closable && t.path !== keepPath).forEach(t => invalidateTab(t.path))
+    tabs.value.filter(t => t.closable && t.path !== keepPath).forEach(t => { delete remountTicks.value[t.path] })
     tabs.value = tabs.value.filter(t => !t.closable || t.path === keepPath)
     activeTab.value = keepPath
   }
 
   function closeAllTabs() {
-    tabs.value.filter(t => t.closable).forEach(t => invalidateTab(t.path))
+    tabs.value.filter(t => t.closable).forEach(t => { delete remountTicks.value[t.path] })
     tabs.value = tabs.value.filter(t => !t.closable)
     activeTab.value = '/dashboard'
   }

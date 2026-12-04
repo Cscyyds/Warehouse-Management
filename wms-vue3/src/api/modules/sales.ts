@@ -388,8 +388,8 @@ export function getSalesOrderListV2(params?: SalesOrderQueryParams, config?: Req
 }
 
 // --- 接口8：销售订单详情 ---
-export function getSalesOrderDetailV2(salesOrderId: string): Promise<ApiResponse<SalesOrderDetailV2>> {
-  return get<SalesOrderDetailV2>(`${BASE}/detail`, { sales_order_id: salesOrderId })
+export function getSalesOrderDetailV2(salesOrderId: string, config?: RequestConfig): Promise<ApiResponse<SalesOrderDetailV2>> {
+  return get<SalesOrderDetailV2>(`${BASE}/detail`, { sales_order_id: salesOrderId }, config)
 }
 
 // --- 销售订单 PDF 下载（返回二进制流，交给 utils/download.ts 保存） ---

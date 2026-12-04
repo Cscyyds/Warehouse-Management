@@ -36,17 +36,25 @@ async function mount(options = {}) {
   const policyExports = {}; new Function('require', 'exports', policyCode)(name => policyImports[name], policyExports)
   const fieldsExports = {}; new Function('require', 'exports', fieldsCode)(name => policyImports[name], fieldsExports)
   let detail = { product_id: 'p1', remark: '原', factory_price: '0', min_sale_price: '10', gross_profit_ctrl_rate: '100', sale_prices: [{ sale_price_id: 'sp', customer_type_id: 'ct', sale_price: '12', remark: '旧' }] }
-  const config = { type: options.type ?? 'productInfo', title: '产品', tabs: [{ fields }], loadDetail: async () => { if (options.failLoad) throw new Error('详情失败'); return detail }, submitUpdate: async (...args) => { writes.push(args); if (options.write) await options.write(...args) } }
-  const route = Vue.reactive({ path: '/common/add', fullPath: '/common/add?type=productInfo&id=p1&mode=edit', query: { type: options.type ?? 'productInfo', id: 'p1', mode: 'edit' } })
+  let detailLoads = 0
+  const config = { type: options.type ?? 'productInfo', title: '产品', tabs: [{ fields }], loadDetail: async () => { detailLoads++; if (options.failLoad) throw new Error('详情失败'); return detail }, submitUpdate: async (...args) => { writes.push(args); if (options.write) await options.write(...args) } }
+  const route = Vue.reactive({ path: '/common/add', fullPath: '/common/add?type=productInfo&id=p1&mode=edit', query: { type: options.type ?? 'productInfo', id: 'p1', mode: 'edit', ...(options.readonly ? { readonly: '1' } : {}) } })
   const imports = { '@/utils/actionDialog': { confirmAction: (...args) => imports['element-plus'].ElMessageBox.confirm(...args), promptAction: (...args) => imports['element-plus'].ElMessageBox.prompt(...args) },
     vue: Vue, 'vue-router': { useRoute: () => route, useRouter: () => ({ push: async path => routes.push(path), back: () => routes.push('back') }) },
     '@/utils/errorFeedback': { showErrorDialog: message => errors.push(message) }, 'element-plus': { ElMessage: { warning: message => errors.push(message), error: message => errors.push(message), success() {} }, ElMessageBox: { confirm: async () => true } },
     '@element-plus/icons-vue': {}, '@/config/formConfigs': { getSceneConfig: type => type === (options.type ?? 'productInfo') ? config : undefined },
     '@/utils/detailTableInteraction': { focusDetailCell() {}, focusFirstDetailEditor() {} },
+    '@/utils/partnerPrepaymentDraft': { formPresetKey: () => '' },
+    '@/utils/returnRefundOnly': { isRefundOnlyReturn: () => false, resolveReturnMethod: () => '' },
+    '@/utils/otherPaymentRefund': { otherPaymentRefundPreview: () => ({}), otherReceiptRefundPreview: () => ({}), selectOtherPaymentRefund() {} },
+    '@/utils/documentAuditReset': { updateDocumentAndResetAudit: async (_type, _id, fn) => fn() },
+    '@/utils/organizationForm': { organizationFieldErrors: () => ({}) },
+    '@/utils/purchaseReturnDeduction': { isSavedPurchaseReturnItem: () => false, getRequiredPurchaseReturnDeductionQty: () => 0, getPurchaseReturnIdleQty: () => 0 },
     '@/api/modules/product': { getProductMaintenancePolicy: async () => ({ data: {} }) },
     '@/stores/permission': { usePermissionStore: () => ({ hasPerm: () => true }) },
     '@/composables/useSensitiveForm': policyExports, '@/composables/useSensitiveFields': fieldsExports, '@/utils/sensitiveFields': paths,
-    '@/utils/data': {}, '@/utils/regionCity': { regionMode: Vue.ref('division') }, '@/api': options.api ?? {},
+    '@/composables/useSimpleModeStatus': { useSimpleModeStatus: () => ({ enabled: Vue.ref(false), refresh: async () => {} }) },
+    '@/utils/data': {}, '@/utils/regionCity': { regionMode: Vue.ref('division'), setRegionMode() {}, loadCityTree: async () => [] }, '@/api': options.api ?? {},
     '@/composables/useBreakpoint': { useBreakpoint: () => ({ isTabletDown: Vue.ref(false) }) }, '@/composables/useAgentPage': { useAgentPage() {} },
     '@/agent/formPageIdentity': {}, '@/stores/tab': { useTabStore: () => ({ invalidateTab() {}, addTab() {} }) },
   }
@@ -54,7 +62,7 @@ async function mount(options = {}) {
   const component = exports.default; component.render = () => null
   const app = renderer.createApp(component); app.config.warnHandler = () => {}
   const vm = app.mount({}); await tick()
-  return { s: vm.$.setupState, vm, store, writes, errors, route, fields, setDetail: value => { detail = value },
+  return { s: vm.$.setupState, vm, store, writes, errors, route, fields, get detailLoads() { return detailLoads }, setDetail: value => { detail = value },
     close() { app.unmount(); for (const [key, descriptor] of saved) { if (descriptor) Object.defineProperty(globalThis, key, descriptor); else delete globalThis[key] } },
   }
 }
@@ -81,6 +89,20 @@ test('真实表单替换缺键详情，隐藏价格不恢复默认零、不参�
 test('详情失败不回退带价格的列表缓存，也不能保存空白编辑页', async () => {
   const h = await mount({ failLoad: true, cache: { 'editData:productInfo': JSON.stringify({ product_id: 'p1', factory_price: '999' }) } })
   try { assert.equal(h.s.detailLoaded, false); assert.notEqual(h.s.formData.factory_price, '999'); await h.s.handleSubmit(); assert.equal(h.writes.length, 0) } finally { h.close() }
+})
+
+test('销售订单只读详情必须请求接口，失败时不能用列表行缓存兜底', async () => {
+  const h = await mount({
+    type: 'salesOrder',
+    readonly: true,
+    failLoad: true,
+    cache: { 'editData:salesOrder': JSON.stringify({ sales_order_id: 'p1', remark: '列表缓存' }) },
+  })
+  try {
+    assert.equal(h.detailLoads, 1)
+    assert.equal(h.s.detailLoaded, false)
+    assert.notEqual(h.s.formData.remark, '列表缓存')
+  } finally { h.close() }
 })
 
 test('切换其他表单路由不改变本标签的业务类型和主键，离开后不提交', async () => {
@@ -213,5 +235,96 @@ test('共用明细保存前指出具体错误行，零数量拦截但赠品零�
     assert.ok(h.errors.some(text => text.includes('第 2 行') && text.includes('数量必须大于0')))
     h.s.dynamicTableData.items[1].qty = 2
     assert.equal(await h.s.validateDetailInputs(), true)
+  } finally { h.close() }
+})
+
+test('销售订单只读详情重新激活必须重拉接口并展示最新数据', async () => {
+  const h = await mount({ type: 'salesOrder', readonly: true })
+  try {
+    assert.equal(h.detailLoads, 1)
+    for (const hook of h.vm.$.a || []) await hook() // 首次激活不重复加载
+    assert.equal(h.detailLoads, 1)
+    for (const hook of h.vm.$.da || []) await hook()
+    h.setDetail({ sales_order_id: 'p1', remark: '接口最新数据', sale_prices: [{ sale_price_id: 'sp', remark: '新明细' }] })
+    for (const hook of h.vm.$.a || []) await hook()
+    await tick()
+    assert.equal(h.detailLoads, 2)
+    assert.equal(h.s.formData.remark, '接口最新数据')
+    assert.equal(h.s.dynamicTableData.sale_prices[0].remark, '新明细')
+  } finally { h.close() }
+})
+
+test('销售订单编辑页重新激活保留未保存的草稿', async () => {
+  const h = await mount({ type: 'salesOrder' })
+  try {
+    for (const hook of h.vm.$.a || []) await hook()
+    h.s.formData.remark = '未保存草稿'
+    for (const hook of h.vm.$.da || []) await hook()
+    for (const hook of h.vm.$.a || []) await hook()
+    await tick()
+    assert.equal(h.detailLoads, 1)
+    assert.equal(h.s.formData.remark, '未保存草稿')
+  } finally { h.close() }
+})
+
+for (const type of ['purchaseOrder', 'purchaseInbound', 'purchaseReturn', 'salesReturn', 'paymentOrder', 'monthlyPaymentOrder', 'collectionReceipt', 'monthlyReceiptOrder', 'prepaymentOrder', 'precollectionOrder', 'otherReceipt', 'otherPayment', 'role', 'admin']) {
+  test(`${type} 只读详情重新进入时请求最新数据，首次不重复请求`, async () => {
+    const h = await mount({ type, readonly: true })
+    try {
+      assert.equal(h.detailLoads, 1)
+      for (const hook of h.vm.$.a || []) await hook()
+      assert.equal(h.detailLoads, 1)
+      for (const hook of h.vm.$.da || []) await hook()
+      h.setDetail({ remark: '最新详情', sale_prices: [{ remark: '新明细' }] })
+      for (const hook of h.vm.$.a || []) await hook()
+      await tick()
+      assert.equal(h.detailLoads, 2)
+      assert.equal(h.s.formData.remark, '最新详情')
+    } finally { h.close() }
+  })
+  test(`${type} 详情失败禁止回退列表行及保存`, async () => {
+    const h = await mount({ type, failLoad: true, cache: { [`editData:${type}`]: JSON.stringify({ remark: '列表旧数据' }) } })
+    try {
+      assert.equal(h.detailLoads, 1)
+      assert.equal(h.s.detailLoaded, false)
+      assert.notEqual(h.s.formData.remark, '列表旧数据')
+      await h.s.handleSubmit()
+      assert.equal(h.writes.length, 0)
+    } finally { h.close() }
+  })
+}
+
+test('编辑页主动删空全部明细后切换标签，不重新加载并覆盖未保存删除', async () => {
+  const h = await mount({ type: 'salesReturn' })
+  try {
+    for (const hook of h.vm.$.a || []) await hook()
+    h.s.dynamicTableData.sale_prices.splice(0)
+    h.s.formData.remark = '待保存的删除'
+    for (const hook of h.vm.$.da || []) await hook()
+    for (const hook of h.vm.$.a || []) await hook()
+    await tick()
+    assert.equal(h.detailLoads, 1)
+    assert.equal(h.s.dynamicTableData.sale_prices.length, 0)
+    assert.equal(h.s.formData.remark, '待保存的删除')
+  } finally { h.close() }
+})
+
+test('缓存表单停用时移除文档点击监听，重新进入后恢复且保留草稿', async () => {
+  const h = await mount({ type: 'salesOrder' })
+  try {
+    document.closest = () => null
+    for (const hook of h.vm.$.a || []) await hook()
+    h.s.formData.remark = '未保存草稿'
+    h.s.suffixDropdownVisible.test = true
+    document.dispatchEvent(new Event('click'))
+    assert.equal(h.s.suffixDropdownVisible.test, false)
+    for (const hook of h.vm.$.da || []) await hook()
+    h.s.suffixDropdownVisible.test = true
+    document.dispatchEvent(new Event('click'))
+    assert.equal(h.s.suffixDropdownVisible.test, true)
+    for (const hook of h.vm.$.a || []) await hook()
+    document.dispatchEvent(new Event('click'))
+    assert.equal(h.s.suffixDropdownVisible.test, false)
+    assert.equal(h.s.formData.remark, '未保存草稿')
   } finally { h.close() }
 })

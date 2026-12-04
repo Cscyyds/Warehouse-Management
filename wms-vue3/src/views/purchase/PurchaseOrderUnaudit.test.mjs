@@ -41,6 +41,7 @@ function createHarness(rows, { rejectPost = false } = {}) {
   }
   const api = {}
   new Function('require', 'exports', apiJs)((name) => {
+    if (name === '@/api/modules/documentPdf') return { requestDocumentPdf: () => assert.fail('审核流程不应请求 PDF') }
     assert.equal(name, '@/utils/request')
     return request
   }, api)

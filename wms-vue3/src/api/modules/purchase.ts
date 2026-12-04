@@ -284,8 +284,8 @@ export function getPurchaseOrderList(params: PurchaseOrderQueryParams, config?: 
 }
 
 // --- 接口30：查询采购订单详情（后端返回裸对象） ---
-export function getPurchaseOrderDetail(purchaseOrderId: string): Promise<ApiResponse<PurchaseOrderDetailResponse>> {
-  return get<PurchaseOrderDetailResponse>('/api/v1/tenant-purchase-orders/detail', { purchase_order_id: purchaseOrderId })
+export function getPurchaseOrderDetail(purchaseOrderId: string, config?: RequestConfig): Promise<ApiResponse<PurchaseOrderDetailResponse>> {
+  return get<PurchaseOrderDetailResponse>('/api/v1/tenant-purchase-orders/detail', { purchase_order_id: purchaseOrderId }, config)
 }
 
 // --- 接口31：搜索采购订单 ---
@@ -1174,6 +1174,15 @@ export function getPurchaseReconciliationList(params?: {
 /** 接口68：采购对账单详情查询（GET） */
 export function getPurchaseReconciliationDetail(reconciliation_id: string): Promise<ApiResponse<PurchaseReconciliationItem>> {
   return get<PurchaseReconciliationItem>('/api/v1/tenant-reconciliation/detail', { reconciliation_id })
+}
+
+/** 采购对账单审核、审核失败或重置；反审核使用独立接口。 */
+export function auditPurchaseReconciliation(reconciliation_id: string, audit_status: 0 | 1 | 3): Promise<ApiResponse<unknown>> {
+  return post('/api/v1/tenant-reconciliation/audit', toFormData({ reconciliation_id, audit_status: String(audit_status) }))
+}
+
+export function unauditPurchaseReconciliation(reconciliation_id: string): Promise<ApiResponse<unknown>> {
+  return post('/api/v1/tenant-reconciliation/unaudit', toFormData({ reconciliation_id }))
 }
 
 /** 接口69：对账单新增采购明细 */

@@ -166,7 +166,7 @@
 </template>
 
 <script setup lang="ts">
-import { Fragment, cloneVNode, computed, defineComponent, isVNode, nextTick, onActivated, onBeforeUnmount, onMounted, ref, useSlots, watch } from 'vue'
+import { Fragment, cloneVNode, computed, defineComponent, isVNode, nextTick, onActivated, onDeactivated, onBeforeUnmount, onMounted, ref, useSlots, watch } from 'vue'
 import type { VNode } from 'vue'
 import { Plus, Filter, Download, Upload, DArrowLeft, DArrowRight } from '@element-plus/icons-vue'
 import * as XLSX from 'xlsx'
@@ -321,9 +321,10 @@ const importFileName = ref('')
 const containerWidth = ref(1200)
 let resizeObserver: ResizeObserver | null = null
 let tableObserver: MutationObserver | null = null
+let tableActive = true
 
 function observeTableHeader() {
-  if (!contentPanelRef.value || typeof MutationObserver === 'undefined') return
+  if (!tableActive || !contentPanelRef.value || typeof MutationObserver === 'undefined') return
 
   tableObserver?.disconnect()
   tableObserver = new MutationObserver(() => {
@@ -443,6 +444,7 @@ watch(() => props.columns, async (cols) => {
 })
 
 function initDragSort() {
+  if (!tableActive) return
   let headerRow: Element | null = null
 
   if (tableRef.value?.$el) {
@@ -521,6 +523,7 @@ function reorderVisibleColumns(visibleProps: string[]) {
 }
 
 async function rebuildTableAndSortable() {
+  if (!tableActive) return
   const token = ++sortableRefreshToken
   sortableInstance?.destroy()
   sortableInstance = null
@@ -742,30 +745,40 @@ onMounted(async () => {
   loadColumnWidths()
   loadSlotColumnOrder()
   draggableColumns.value = applySavedColumnOrder(props.columns ? [...props.columns] : [])
-  observeTableHeader()
   await nextTick()
-  initDragSort()
+  if (tableActive) startTableObservers()
+})
 
-  /* 监听内容面板宽度，驱动低优先级列的显隐 */
+function startTableObservers() {
+  observeTableHeader()
+  initDragSort()
   if (contentPanelRef.value && typeof ResizeObserver !== 'undefined') {
-    containerWidth.value = contentPanelRef.value.clientWidth
+    containerWidth.value = contentPanelRef.value.clientWidth || containerWidth.value
+    resizeObserver?.disconnect()
     resizeObserver = new ResizeObserver((entries) => {
       const entry = entries[0]
-      // KeepAlive 离屏时宽度为 0，不应因此卸载列并丢失排序状态。
-      if (entry && entry.contentRect.width > 0) containerWidth.value = entry.contentRect.width
+      if (tableActive && entry && entry.contentRect.width > 0) containerWidth.value = entry.contentRect.width
     })
     resizeObserver.observe(contentPanelRef.value)
   }
-})
-onBeforeUnmount(() => {
+}
+
+function stopTableObservers() {
+  tableActive = false
   sortableRefreshToken++
+  onResizeEnd()
   sortableInstance?.destroy()
+  sortableInstance = null
   sortableHeaderRow = null
   tableObserver?.disconnect()
+  tableObserver = null
   resizeObserver?.disconnect()
+  resizeObserver = null
   document.removeEventListener('mousemove', onResizeMove)
   document.removeEventListener('mouseup', onResizeEnd)
-})
+}
+onDeactivated(stopTableObservers)
+onBeforeUnmount(stopTableObservers)
 
 function handleSizeChange() {
   currentPage.value = 1
@@ -782,10 +795,12 @@ function handleSizeChange() {
 // → pageChange → 父页面 loadData。
 let skipFirstActivate = true
 onActivated(() => {
+  tableActive = true
   if (skipFirstActivate) {
     skipFirstActivate = false
     return
   }
+  startTableObservers()
   emit('pageChange')
 })
 

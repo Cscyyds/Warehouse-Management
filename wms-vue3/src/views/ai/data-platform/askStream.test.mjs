@@ -2,6 +2,27 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { createAskStreamState, feedAskSse, finishAskStream } from './askStream.ts'
 
+
+test('父子引用与上下文范围提示在分段 SSE 中完整保留', () => {
+  const state = createAskStreamState()
+  const source = { id: 'c2', document_id: 'd1', version: 'job:token', text: '操作片段。\n\n但潮湿环境除外。',
+    index: '', score: .9, parent_id: 'p1', parent_job_id: 'job', parent_title: '安装任务', hit_child_ids: ['c2'],
+    context_complete: true, passages: [{ kind: 'match', text: '操作片段。' }, { kind: 'context', text: '但潮湿环境除外。' }] }
+  const notices = []
+  const event = 'event: sources\ndata: ' + JSON.stringify({ hits: [source], context_notice: '仅依据本次提供的资料。' }) + '\n\n'
+  feedAskSse(state, event.slice(0, 31), { onContextNotice: notice => notices.push(notice) })
+  feedAskSse(state, event.slice(31), { onContextNotice: notice => notices.push(notice) })
+  feedAskSse(state, doneEvent)
+  const result = finishAskStream(state)
+  assert.equal(result.sources[0].parent_id, 'p1')
+  assert.equal(result.sources[0].parent_job_id, 'job')
+  assert.deepEqual(result.sources[0].hit_child_ids, ['c2'])
+  assert.deepEqual(result.sources[0].passages.map(part => part.kind), ['match', 'context'])
+  assert.equal(result.sources[0].passages[1].text, '但潮湿环境除外。')
+  assert.equal(result.contextNotice, '仅依据本次提供的资料。')
+  assert.deepEqual(notices, ['仅依据本次提供的资料。'])
+})
+
 const sourcesEvent = `event: sources\ndata: {"hits":[{"id":"c1","document_id":"d1","text":"上合页距门顶 120 毫米","index":"idx","score":0.9,"origin":{"page":3},"document_name":"安装手册.pdf"}],"model":"qwen3.8-flash"}\n\n`
 const delta = text => `event: delta\ndata: ${JSON.stringify({ content: text })}\n\n`
 const doneEvent = `event: done\ndata: {"answer":"终答[1]","model":"qwen3.8-flash","finish_reason":"stop","usage":{"total_tokens":10},"no_evidence":false}\n\n`

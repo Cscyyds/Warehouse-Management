@@ -114,7 +114,7 @@
       </div>
     </template>
 
-    <div class="subject-dialog__body">
+    <div v-loading="detailLoading" class="subject-dialog__body">
       <section class="subject-form-section" aria-labelledby="subject-form-section-title">
         <div class="subject-form-section__heading">
           <span class="subject-form-section__marker" aria-hidden="true"></span>
@@ -124,6 +124,7 @@
 
         <el-form
           ref="formRef"
+          :disabled="detailLoading || submitting || (dialogMode === 'edit' && !detailLoaded)"
           :model="formData"
           :rules="formRules"
           label-position="top"
@@ -174,7 +175,7 @@
     <template #footer>
       <div class="subject-dialog__footer">
         <el-button @click="dialogVisible = false">取消</el-button>
-        <el-button type="primary" :loading="submitting" @click="handleSubmit">确定</el-button>
+        <el-button type="primary" :loading="submitting" :disabled="detailLoading || (dialogMode === 'edit' && !detailLoaded)" @click="handleSubmit">确定</el-button>
       </div>
     </template>
   </el-dialog>
@@ -206,12 +207,14 @@
 
 <script setup lang="ts">
 import { onSearchEnter } from '@/utils/searchEnter'
-import { ref, reactive, computed, onMounted } from 'vue'
+import { ref, reactive, computed, onBeforeUnmount, onMounted } from 'vue'
+import { showErrorDialog } from '@/utils/errorFeedback'
 import { Plus, FolderOpened, Document, DocumentAdd, InfoFilled } from '@element-plus/icons-vue'
 import { ElMessage } from 'element-plus'
 import type { FormInstance, FormRules } from 'element-plus'
 import {
   getAccountSubjectTreeAll,
+  getAccountSubjectDetail,
   searchAccountSubjects,
   createAccountSubject,
   updateAccountSubject,
@@ -250,6 +253,10 @@ const dialogMode = ref<'add' | 'edit'>('add')
 const submitting = ref(false)
 const formRef = ref<FormInstance>()
 const editingSubjectId = ref('')
+const detailLoading = ref(false)
+const detailLoaded = ref(false)
+let detailSequence = 0
+const pageSession = localStorage.getItem('token')
 const formData = reactive({ name: '', parent_id: '' as string | undefined, remark: '' })
 const formRules: FormRules = {
   name: [{ required: true, message: '请输入科目名称', trigger: 'blur' }],
@@ -356,30 +363,56 @@ function handleNodeSelect(row: AccountSubjectNode) {
 }
 
 function handleAdd() {
+  resetForm()
   dialogMode.value = 'add'
   formData.parent_id = selectedNode.value?.subject_id || ''
   dialogVisible.value = true
 }
 
-function handleEdit(row: AccountSubjectNode) {
+async function handleEdit(row: AccountSubjectNode) {
+  resetForm()
   dialogMode.value = 'edit'
-  editingSubjectId.value = row.subject_id
-  formData.name = row.name
-  formData.parent_id = (!row.parent_id || row.parent_id === '0') ? '' : row.parent_id
-  formData.remark = row.remark || ''
+  const subjectId = row.subject_id
+  editingSubjectId.value = subjectId
   dialogVisible.value = true
+  detailLoading.value = true
+  const sequence = ++detailSequence
+  const current = () => sequence === detailSequence && dialogVisible.value
+    && editingSubjectId.value === subjectId && localStorage.getItem('token') === pageSession
+  try {
+    const { data } = await getAccountSubjectDetail(subjectId)
+    if (!current()) return
+    if (!data || data.subject_id !== subjectId) throw new Error('科目详情与当前对象不一致')
+    Object.assign(formData, {
+      name: data.name,
+      parent_id: (!data.parent_id || data.parent_id === '0') ? '' : data.parent_id,
+      remark: data.remark || '',
+    })
+    detailLoaded.value = true
+  } catch (error: any) {
+    if (current() && error?.response?.status !== 403 && !error?.__handledMessage) showErrorDialog('加载科目详情失败，请关闭后重试')
+  } finally {
+    if (sequence === detailSequence) detailLoading.value = false
+  }
 }
 
 function resetForm() {
+  detailSequence++
+  detailLoading.value = false
+  detailLoaded.value = false
   formRef.value?.clearValidate()
   Object.assign(formData, { name: '', parent_id: '', remark: '' })
   editingSubjectId.value = ''
 }
 
 async function handleSubmit() {
-  await formRef.value?.validate()
+  if (!dialogVisible.value || submitting.value || detailLoading.value || (dialogMode.value === 'edit' && !detailLoaded.value)) return
+  const sequence = detailSequence
   submitting.value = true
   try {
+    await formRef.value?.validate()
+    if (sequence !== detailSequence || !dialogVisible.value || localStorage.getItem('token') !== pageSession
+      || detailLoading.value || (dialogMode.value === 'edit' && !detailLoaded.value)) return
     const parentId = formData.parent_id || undefined
     if (dialogMode.value === 'add') {
       await createAccountSubject({ name: formData.name, parent_id: parentId, remark: formData.remark || undefined })
@@ -437,6 +470,7 @@ function flattenTree(nodes: AccountSubjectNode[]): AccountSubjectNode[] {
 }
 
 onMounted(loadTree)
+onBeforeUnmount(() => { detailSequence++ })
 </script>
 
 <style scoped>

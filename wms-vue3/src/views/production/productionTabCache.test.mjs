@@ -27,16 +27,7 @@ function evaluate(source, imports) {
   return exports
 }
 
-// 布局已改为按路由动态登记，执行真实登记函数，避免测试依赖旧的静态数组写法。
-function pageCache(route) {
-  const start = layout.indexOf('const PAGE_CACHE_EXCLUDED_NAMES =')
-  const end = layout.indexOf('\nonErrorCaptured(', start)
-  assert.ok(start >= 0 && end > start, 'Layout cache registration is available')
-  const source = ts.transpileModule(layout.slice(start, end), {
-    compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS },
-  }).outputText
-  return new Function('ref', 'route', `${source}; return { names: cachedPageNames, register: registerCachedPage }`)(Vue.ref, route)
-}
+const TabPageCache = evaluate(readFileSync(new URL('components/TabPageCache.ts', root), 'utf8'), { vue: Vue }).default
 
 function hostNode(type) {
   return { type, children: [], parent: null }
@@ -71,6 +62,7 @@ async function harness(t, initial = A) {
   const records = []
   const imports = { '@/utils/actionDialog': { confirmAction: (...args) => imports['element-plus'].ElMessageBox.confirm(...args), promptAction: (...args) => imports['element-plus'].ElMessageBox.prompt(...args) },
     vue: Vue,
+    '@/utils/searchEnter': {},
     pinia: Pinia,
     'vue-router': Router,
     '@/utils/errorFeedback': { showErrorDialog: () => {} }, 'element-plus': { ElMessage: { success() {}, error() {}, warning() {}, info() {} }, ElMessageBox: {} },
@@ -131,7 +123,7 @@ async function harness(t, initial = A) {
     result.setup = (props, context) => {
       const path = Router.useRoute().fullPath
       const state = setup(props, context)
-      records.push({ path, state })
+      records.push({ path, state, instance: Vue.getCurrentInstance() })
       return state
     }
     result.render = () => Vue.h('div')
@@ -151,13 +143,12 @@ async function harness(t, initial = A) {
   })
   const pinia = Pinia.createPinia()
   const tabs = useTabStore(pinia)
-  const cacheRoute = {}
-  const cache = pageCache(cacheRoute)
   const app = renderer.createApp({
     render: () => Vue.h(Router.RouterView, null, {
-      default: ({ Component, route }) => Vue.h(Vue.KeepAlive, { include: cache.names.value, max: 30 }, () => (
-        Component ? Vue.cloneVNode(Component, { key: `${route.fullPath}-0-${tabs.remountTicks[route.fullPath] || 0}` }) : null
-      )),
+      default: ({ Component, route }) => Vue.h(TabPageCache, {
+        page: Component, path: route.fullPath, openPaths: tabs.tabs.map(tab => tab.path),
+        versions: tabs.remountTicks, max: 30, excludedNames: ['Dashboard'],
+      }),
     }),
   })
   app.use(pinia)
@@ -168,8 +159,6 @@ async function harness(t, initial = A) {
   async function go(path) {
     tabs.addTab(path, path)
     await router.push(path)
-    Object.assign(cacheRoute, router.currentRoute.value)
-    cache.register()
     await settle()
   }
   await go(initial)
@@ -179,19 +168,12 @@ async function harness(t, initial = A) {
   return { go, tabs, requests, records, state: path => records.filter(r => r.path === path).at(-1).state }
 }
 
-test('production components are included without removing existing page caches', () => {
-  const route = { path: '/production/unit', matched: [] }
-  const cache = pageCache(route)
-  for (const name of ['ProductInfo', 'AddTemplate', 'ProductDocSplit', 'ProductionOverview', 'UnboundProducts', 'ProductionBillList', 'ProductionBillDetail', 'ProductionNativeBillList', 'ProductionNativeBillDetail', 'ProductionNativeBillCreate']) {
-    route.matched = [{ components: { default: { __name: name } } }]
-    cache.register()
-    assert.ok(cache.names.value.includes(name), `Missing cache: ${name}`)
-  }
-  route.matched = [{ components: { default: { name: 'Dashboard' } } }]
-  cache.register()
-  assert.ok(!cache.names.value.includes('Dashboard'))
+test('布局将打开标签与版本交给可释放的页面缓存，保留30页上限', () => {
+  assert.match(layout, /<TabPageCache/)
   assert.match(layout, /:max="30"/)
-  assert.match(layout, /route\.fullPath.*remountTick.*tabStore\.remountTicks\[route\.fullPath\]/)
+  assert.match(layout, /:versions="tabStore.remountTicks"/)
+  assert.match(layout, /:open-paths="openTabPaths"/)
+  assert.match(layout, /:key="remountTick"/)
 })
 
 test('list tabs preserve filters, dates, sorting, pagination and data without background route reloads', async t => {
@@ -303,4 +285,15 @@ test('overview and query-specific unbound tabs keep independent instances', asyn
   assert.equal(h.state(first).docKey.value, 'finished-goods-stockin')
   await h.go(overview)
   assert.equal(h.state(overview), o)
+})
+
+
+test('关闭后台标签立即卸载其真实页面，不等待再次打开或LRU淘汰', async t => {
+  const h = await harness(t)
+  const a = h.records.find(r => r.path === A).instance
+  await h.go(B)
+  h.tabs.closeTab(A)
+  await Vue.nextTick(); await Vue.nextTick()
+  assert.equal(a.isUnmounted, true)
+  assert.equal(h.records.find(r => r.path === B).instance.isUnmounted, false)
 })

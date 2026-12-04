@@ -370,6 +370,7 @@
                       <template v-if="config?.type === 'salesReturn' && field.key === 'items'">
                         <ReturnDetailTable
                           :rows="dynamicTableData[field.key] || []"
+                          :readonly="isReadonly"
                           :extra-add-label="!isReadonly ? (field.extraAdd?.label || '') : ''"
                           :can-add-order="canMutateTable(field.key) && showOrderAddBtn(field.key)"
                           :can-add-no-order="showNoOrderAddBtn(field.key)"
@@ -378,7 +379,11 @@
                           @add="addDynamicRow(field.key, field)"
                           @add-no-order="openNoOrderProductDialog(field.key, field)"
                           @remove="(idx: number) => removeDynamicRow(field.key, idx)"
-                        />
+                        >
+                          <template v-if="isReadonly" #amount-columns>
+                            <DocumentFinalAmountColumn scene="salesReturn" :header="originalData" />
+                          </template>
+                        </ReturnDetailTable>
                       </template>
                       <template v-else>
                         <div v-if="!dynamicTableData[field.key]?.length" class="dynamic-table-empty">
@@ -426,6 +431,11 @@
                                 <span v-else-if="col.type === 'computed'" class="table-cell-display">{{ computedCellText(col, row) }}</span>
                               </template>
                             </el-table-column>
+                            <DocumentFinalAmountColumn
+                              v-if="isReadonly && field.key === 'items' && config && (config.type === 'salesOrder' || config.type === 'purchaseOrder' || config.type === 'purchaseReturn')"
+                              :scene="config.type"
+                              :header="originalData"
+                            />
                             <el-table-column v-if="config?.type === 'purchaseReturn'" fixed="right" label="冲减状态" :width="220" align="center">
                               <template #default="{ row }">
                                 <PurchaseReturnDeductionStatus :row="row" :editable="canMutateTable(field.key)" @select="openDeductionDialog(row)" />
@@ -605,6 +615,7 @@ import { ElMessage } from 'element-plus'
 import { ArrowLeft, Delete, Upload, Search, WarningFilled, Plus, Picture, Document } from '@element-plus/icons-vue'
 import { useSensitiveFields } from '@/composables/useSensitiveFields'
 import { useSensitiveForm } from '@/composables/useSensitiveForm'
+import DocumentFinalAmountColumn from '@/components/DocumentFinalAmountColumn.vue'
 import { useSimpleModeStatus } from '@/composables/useSimpleModeStatus'
 import { clearSensitivePaths } from '@/utils/sensitiveFields'
 import type { FormSaveContext } from '@/utils/sensitiveForm'
@@ -3177,7 +3188,7 @@ async function handleSubmit() {
     // 本页在 keep-alive 缓存中（切换标签保留草稿）；保存成功后作废缓存，
     // 重开该标签时按模式重新初始化：新增=空表单，编辑=重载保存后的最新详情。
     //
-    // ⚠️ 作废时机必须区分两种收尾方式（MainLayout 的 :key 含 remountTicks[fullPath]，
+    // ⚠️ 作废时机必须区分两种收尾方式（TabPageCache 按 remountTicks[fullPath] 作废实例，
     //    tick 一变，**当前路由上的本实例会被立刻销毁重建**）：
     //    a) 批量队列已推进：不跳转，需要「原地重建」进入下一张 → 必须立即作废；
     //    b) 有跳转落点（如编辑客户类型保存 → 回列表页）：必须「先跳转、再作废」。
@@ -3275,42 +3286,20 @@ async function loadEditData() {
   const sequence = ++detailSequence
   try {
     await sensitiveForm.refresh()
-    let data: Record<string, any> | null = null
     const cacheKey = `editData:${config.value.type}`
     const cached = sessionStorage.getItem(cacheKey)
+    let cachedRow: Record<string, any> | undefined
     if (cached) {
       sessionStorage.removeItem(cacheKey)
-      // 缓存是列表页写进 sessionStorage 的行数据，可能被其它脚本/旧版本写脏。
-      // 直接 JSON.parse 失败会一路冒到外层 catch 报「加载数据失败」，且**不会发出任何请求**
-      // （表现为「后端没有报错接口却弹加载失败」），这里先安全解析，脏数据按无缓存处理。
-      let cachedRow: Record<string, any> | null = null
+      // 列表缓存仅提供请求上下文（如员工所属组织），不作为详情回显或失败兜底。
       try {
-        cachedRow = JSON.parse(cached)
+        cachedRow = JSON.parse(cached) ?? undefined
       } catch {
         console.warn('[AddTemplate] editData 缓存解析失败，已忽略该缓存（详情将走接口重新拉取）')
-        cachedRow = null
       }
-      // 优先走后端详情接口：缓存行解析失败（cachedRow 为 null）时同样要调，
-      // 行数据只在「详情接口失败」时作降级回显，避免缓存脏时表单静默留空。
-      if (config.value.loadDetail) {
-        try {
-          data = await config.value.loadDetail(editId.value, cachedRow ?? undefined)
-        } catch (err: any) {
-          // 权限不足时不能用缓存的行数据兜底，否则会绕过详情接口的权限校验
-          if (err?.response?.status === 403 || sensitiveForm.binding || config.value.type === 'organization') throw err
-          // 无行数据可兜底时如实抛错（外层报「加载数据失败」），不能静默留空
-          if (!cachedRow) throw err
-          // 详情接口失败时静默降级为列表行数据：页面照样能编辑，但接口异常被掩盖，
-          // 直到「保存成功后重载」才暴露（历史踩坑）。留一条 warn 便于定位根因。
-          console.warn('[AddTemplate] 详情接口失败，已用列表行数据兜底回显', err)
-          data = cachedRow
-        }
-      } else {
-        data = cachedRow
-      }
-    } else if (config.value.loadDetail) {
-      data = await config.value.loadDetail(editId.value)
     }
+    if (!config.value.loadDetail) throw new Error('未配置详情加载接口')
+    const data = await config.value.loadDetail(editId.value, cachedRow)
     if (sequence !== detailSequence || localStorage.getItem('token') !== formSession) return
     if (data) {
       clearTreePickState()
@@ -3529,55 +3518,31 @@ async function applyPresetData(): Promise<boolean> {
 }
 
 /**
- * keep-alive 激活钩子（三条独立职责，顺序有依赖）：
- *
- * ① 刷新下拉/树等「引用数据」——本钩子的核心补齐项。
- *    场景：用户在表单页发现下拉里没有想要的项 → 切到「计量单位管理 / 客户类型」等标签
- *    新增一条 → 再切回本标签。此时 keep-alive 复用实例使 onMounted 不再执行，而
- *    `optionsCache:*` 活在会话级存储里、不随页面生命周期过期 ⇒ 既不重新请求、旧缓存
- *    又还在，下拉就停留在打开页面那一刻的快照（数据库已有、下拉没有）。
- *    **只重拉 fieldOptions / fieldTreeData，绝不动 formData**——loadTreeData 本身只写
- *    选项与树数据，表单草稿原样保留。这正是「草稿留着、选项更新」的分界：
- *    MainLayout.vue:281 所谓「表单页保留草稿不自动刷新」从来只指表单数据，
- *    不该连引用数据一起不刷新（列表页本就是激活即刷新）。
- *    不设 loading：旧选项先留着，新数据到了原地替换，不闪白、不遮罩。
- *
- * ② 新增态：补消费预填通道（见 applyPresetData 的说明）；
- * ③ 编辑态：缓存激活后动态明细表为空但主单字段存在 → 视为明细加载缺失，重拉详情。
- *    覆盖两类空明细场景：a) 详情曾返回明细但缓存激活后表格数据丢失；
- *    b) 首次 loadEditData 时详情接口失败、仅靠缓存行数据回显（salesReturn 场景）而明细缺失。
- *
- * ① 必须排在 ② 之前：预填值要能立刻在新选项里正确回显。
- *
- * 首次挂载时 mounted 与 activated 会先后触发，此时 onMounted 正在跑（loading=true）→ 直接跳过，
- * 避免与 onMounted 的初始化/预填重复执行。skipFirstActivate 是双保险：即便 loadTreeData 已在
- * activated 触发前跑完（loading 已复位），也保证首屏只发一次请求（同 useCachedListPage 的做法）。
+ * keep-alive 恢复：只读详情重拉接口和选项；编辑页刷新选项并保留草稿。
+ * 新增页补消费预填；编辑页仅在详情尚未成功加载时重试。
+ * 跳过首次激活，避免与 onMounted 的初始化重复请求。
  */
 let skipFirstActivate = true
 onActivated(async () => {
+  document.addEventListener('click', closeSuffixDropdowns)
   if (skipFirstActivate) {
     skipFirstActivate = false
     return
   }
   if (loading.value) return
+  // 所有只读详情每次重新进入都从接口取数；编辑页仍保留未保存草稿。
+  if (isEdit.value && isReadonly.value) {
+    await loadEditData()
+    await loadTreeData()
+    return
+  }
   if (isEdit.value && !detailLoaded.value) { await loadEditData(); return }
   await loadTreeData()
   if (!isEdit.value && !editId.value) {
     if (await applyPresetData()) recalcComputedFields()
     return
   }
-  if (!isEdit.value || !editId.value) return
-  const itemKeys = (config.value?.tabs || [])
-    .flatMap(tab => tab.fields)
-    .filter(f => f.type === 'dynamic-table')
-    .map(f => f.key)
-  if (itemKeys.length === 0) return
-  // 主单有数据（任一非明细字段已回填）但明细表全空 → 视为明细加载缺失，重拉详情
-  const hasMainData = itemKeys.some(k => Object.keys(formData).some(fk => fk !== k && formData[fk] !== undefined && formData[fk] !== null && formData[fk] !== ''))
-  const allItemsEmpty = itemKeys.every(k => (dynamicTableData[k]?.length || 0) === 0)
-  if (hasMainData && allItemsEmpty) {
-    void loadEditData()
-  }
+
 })
 
 /* 默认值初始化必须在 el-form / el-select 等子组件挂载前完成：
@@ -3632,7 +3597,11 @@ onMounted(async () => {
   recalcComputedFields()
 })
 
-onDeactivated(() => { detailSequence++; loading.value = false })
+onDeactivated(() => {
+  detailSequence++
+  loading.value = false
+  document.removeEventListener('click', closeSuffixDropdowns)
+})
 
 onUnmounted(() => {
   detailSequence++

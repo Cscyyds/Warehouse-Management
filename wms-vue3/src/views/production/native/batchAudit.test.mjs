@@ -15,19 +15,22 @@ function handler(file, name, context) {
 
 const bill = (id, allowed = true) => ({ bill_id: id, bill_no: `NO-${id}`, version: 4, allowed })
 
-test('批量选择校验整批状态与数量，不悄悄跳过无效单据', () => {
+test('批量选择校验整批状态与数量，不悄悄跳过无效单据', async () => {
   const errors = []
   const ctx = { selectedRows: { value: [bill('1'), bill('2', false)] }, batchTargets: { value: [] }, batchAction: { value: null },
-    showErrorDialog: text => errors.push(text), canRunBillAction: (_action, row) => row.allowed }
+    showErrorDialog: (text, options) => errors.push([text, ...(options?.details || [])].join(' ')),
+    nativeActionBlocker: row => row.allowed ? undefined : '当前状态不允许审核',
+    BATCH_BILL_ACTION_LABELS: { approve: '审核', unaudit: '反审核' },
+    canRunBillAction: (_action, row) => row.allowed }
   const select = handler('./ProductionNativeBillList.vue', 'selectBatchAction', ctx)
-  select('approve')
+  await select('approve')
   assert.match(errors[0], /NO-2/)
   assert.equal(ctx.batchTargets.value.length, 0)
   ctx.selectedRows.value = Array.from({ length: 101 }, (_, i) => bill(String(i)))
-  select('unaudit')
+  await select('unaudit')
   assert.match(errors[1], /100/)
   ctx.selectedRows.value = [bill('1'), bill('2')]
-  select('unaudit')
+  await select('unaudit')
   assert.equal(ctx.batchAction.value, 'unaudit')
   assert.equal(ctx.batchTargets.value.length, 2)
 })
@@ -41,6 +44,7 @@ test('批量审核与反审核分别提交单据版本，失败时不显示成�
       request: { id: () => 'request-1', clear: () => {} },
       auditNativeBills: async (...args) => { calls.push(['audit', ...args]); return { data: {}, message: '成功' } },
       unauditNativeBills: async (...args) => { calls.push(['unaudit', ...args]); return { data: {}, message: '成功' } },
+      sendNativeBills: async () => assert.fail('审核流程不应发送仓库'),
       isReplayed: () => false, ElMessage: { success: text => messages.push(text) }, emit: name => events.push(name),
       nativeError: () => ({ message: '冲突', code: 'VERSION_CONFLICT' }),
     }

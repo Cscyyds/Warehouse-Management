@@ -67,9 +67,9 @@
         <el-table-column class-name="wms-table-actions" label="操作" :width="Math.max(300, Number(global_opt_width) || 0)" fixed="right" align="center">
           <template #default="{ row }">
             <TableRowActions><el-button link type="primary" size="small" @click="handleEdit(row)">编辑</el-button>
-            <el-button link type="success" size="small" @click="handleAudit(row, '审核通过')">审核</el-button>
+            <el-button data-wms-overflow="true" link type="success" size="small" @click="handleAudit(row, '审核通过')">审核</el-button>
             <el-tooltip v-if="row.auditStatus === '审核通过'" content="售后服务暂未提供反审核功能" placement="top">
-              <span><el-button link type="warning" size="small" disabled>反审核</el-button></span>
+              <span><el-button data-wms-overflow="true" link type="warning" size="small" disabled>反审核</el-button></span>
             </el-tooltip>
             <el-button link type="danger" size="small" @click="handleDelete(row)">删除</el-button></TableRowActions>
           </template>

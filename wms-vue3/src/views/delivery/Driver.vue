@@ -117,7 +117,6 @@ function handleAdd() {
 }
 
 function handleEdit(row: DriverItem) {
-  sessionStorage.setItem('editData:driver', JSON.stringify(row))
   router.push({ path: '/delivery/driver/add', query: { id: row.driver_id, mode: 'edit' } })
 }
 

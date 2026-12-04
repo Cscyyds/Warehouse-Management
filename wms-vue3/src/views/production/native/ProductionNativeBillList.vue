@@ -48,6 +48,7 @@
       <el-button link type="primary" @click="openDetail(row)">详情</el-button>
       <template v-for="action in BILL_ACTIONS" :key="action.key">
         <el-button v-if="canRunBillAction(action.key, row)" v-perm="nativePermission('POST', docKey, action.endpoint)"
+          :data-wms-overflow="['approve', 'reject', 'unaudit'].includes(action.key) || undefined"
           link :type="action.key === 'delete' ? 'danger' : 'primary'" @click="selectAction(row, action.key)">{{ action.label }}</el-button>
       </template>
     </template>

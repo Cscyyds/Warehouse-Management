@@ -2,6 +2,7 @@ import { safeErrorText } from '@/utils/serverErrorDisplay'
 import { pdfFetch, authHeaders } from '@/utils/pdfApi'
 import { activeSession } from '@/utils/session'
 import type { SourceDocument, Chunk } from './processing'
+import type { ParentSummary, ParentDetail } from './hierarchy'
 import { createAskStreamState, feedAskSse, finishAskStream } from './askStream'
 import type { AskResult, AskSource } from './askStream'
 
@@ -13,9 +14,9 @@ export function contentProfile(id: string, signal?: AbortSignal) { return reques
 export function suggestContentType(id: string, signal?: AbortSignal) { return post<{ parse_revision: string; suggestion: ContentTypeSuggestion }>(`/documents/${id}/content-type-suggestion`, {}, signal) }
 export function confirmContentType(id: string, type: ContentType, revision: string, signal?: AbortSignal) { return request<ContentProfile>(`/documents/${id}/content-type`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ content_type: type, parse_revision: revision }) }, signal) }
 export interface ServerJob { id: string; document_id: string; document_name?: string; kind: 'parse' | 'prepare' | 'process'; status: string; stage: string; progress: number; error: string; created_at: string }
-export interface ServerDocument { id: string; name: string; kind: string; size: number; status: string; parse_job_id: string | null; process_job_id: string | null; library_id: string | null; category: string; description: string; created_at: string; tags?: Tag[] }
+export interface ServerDocument { id: string; name: string; kind: string; size: number; status: string; parse_job_id: string | null; process_job_id: string | null; active_process_job_id?: string | null; library_id: string | null; category: string; description: string; created_at: string; tags?: Tag[] }
 export interface Asset { id: string; path: string; origin: Record<string, unknown> }
-export interface PageRoute { page: number; path: 'native' | 'native+tables' | 'vlm' | 'skipped'; reason?: string; table_count?: number; table_rows?: number; numeric_conflicts?: { table: number; row: number; column: number; vlm: string; native: string }[] }
+export interface PageRoute { page: number; path: 'native' | 'native+tables' | 'vlm' | 'ocr' | 'skipped'; reason?: string; table_count?: number; table_rows?: number; numeric_conflicts?: { table: number; row: number; column: number; vlm: string; native: string }[] }
 export interface Preview {
   image_selection?: { asset_occurrences: number; unique_assets: number; selected_unique: number; skipped_reasons: Record<string, number>; whole_page_selected: number }
   document: ServerDocument; job: ServerJob; text: string; images: Asset[]; warnings: string[]; sheets: { name: string; rows: string[][] }[]
@@ -31,7 +32,9 @@ export interface LibraryDetail {
   statistics: { total_documents: number; total_size_bytes: number; last_updated: string | null; type_distribution: Record<string, number> }
   recent_documents: ServerDocument[]
 }
-export interface ProcessResult { embedding_model: string; chunks: (Omit<Chunk, 'sourceId' | 'sourceName'> & { origin: Record<string, unknown> })[]; text_chars: number; image_count: number; options: { library_name: string; category: string; description: string; titleIndex: boolean; autoIndex: boolean; imageIndex: boolean } }
+export interface ProductRecord { id: string; model: string; series: string; page?: number; parent_id: string; asset_id?: string; attributes: { key: string; value: string }[]; standard_accessories: { code: string; name: string }[]; optional_accessories: { code: string; name: string }[] }
+export interface ProductReport { complete: boolean; issues: string[]; product_count: number; series_count: number; verification?: string }
+export interface ProcessResult { products?: ProductRecord[]; product_report?: ProductReport | null; parents?: ParentSummary[]; hierarchy_version?: string; chunking_version?: string; preview_valid?: boolean; preview_error?: string; embedding_model: string; chunks: (Omit<Chunk, 'sourceId' | 'sourceName'> & { origin: Record<string, unknown> })[]; text_chars: number; image_count: number; options: { library_name: string; category: string; description: string; titleIndex: boolean; autoIndex: boolean; imageIndex: boolean } }
 
 export async function request<T>(path: string, init: RequestInit = {}, signal?: AbortSignal): Promise<T> {
   const timeout = new AbortController()
@@ -75,6 +78,11 @@ export async function waitJob(id: string, update: (job: ServerJob) => void, sign
   }
 }
 export function preview(id: string, signal?: AbortSignal) { return request<Preview>(`/documents/${id}/preview`, {}, signal) }
+export function parentDetail(documentId: string, parentId: string, options: { job_id?: string; version?: string; child_id?: string; offset?: number; limit?: number } = {}, signal?: AbortSignal) {
+  const query = new URLSearchParams()
+  for (const [key, value] of Object.entries(options)) if (value !== undefined) query.set(key, String(value))
+  return request<ParentDetail>(`/documents/${documentId}/parents/${parentId}?${query}`, {}, signal)
+}
 export function listLibraries(search = '') {
   const query = new URLSearchParams({ limit: '200' })
   if (search) query.set('search', search)
@@ -229,7 +237,7 @@ export interface AskPayload {
  */
 export async function askKnowledge(
   body: AskPayload,
-  callbacks: { onSources?: (hits: AskSource[]) => void; onDelta?: (answer: string) => void },
+  callbacks: { onSources?: (hits: AskSource[]) => void; onDelta?: (answer: string) => void; onContextNotice?: (notice: string) => void },
   signal?: AbortSignal,
 ): Promise<AskResult> {
   const timeout = new AbortController()
@@ -250,7 +258,7 @@ export async function askKnowledge(
     const state = createAskStreamState()
     const reader = response.body.getReader()
     const decoder = new TextDecoder('utf-8')
-    const relay = { onSources: callbacks.onSources, onDelta: () => callbacks.onDelta?.(state.answer) }
+    const relay = { onSources: callbacks.onSources, onDelta: () => callbacks.onDelta?.(state.answer), onContextNotice: callbacks.onContextNotice }
     while (true) {
       const { done, value } = await reader.read()
       if (done) break

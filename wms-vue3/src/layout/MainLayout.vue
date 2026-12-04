@@ -218,12 +218,15 @@
             </template>
           </el-result>
           <router-view v-else v-slot="{ Component, route }">
-            <!-- key 组成：fullPath 区分复用路由（/common/add 各业务/模式各一实例）；
-                 remountTick 为错误恢复全局重置；tab tick 在关标签/保存成功后失效对应缓存。
-                 注释必须在 keep-alive 外：模板注释也是子节点，放进去会违反「恰好一个子组件」约束 -->
-            <keep-alive :include="cachedPageNames" :max="30">
-              <component :is="Component" :key="`${route.fullPath}-${remountTick}-${tabStore.remountTicks[route.fullPath] || 0}`" />
-            </keep-alive>
+            <TabPageCache
+              :key="remountTick"
+              :page="Component"
+              :path="route.fullPath"
+              :open-paths="openTabPaths"
+              :versions="tabStore.remountTicks"
+              :excluded-names="PAGE_CACHE_EXCLUDED_NAMES"
+              :max="30"
+            />
           </router-view>
         </el-main>
       </el-container>
@@ -243,6 +246,7 @@ import {
   onErrorCaptured,
 } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
+import TabPageCache from '@/components/TabPageCache'
 import { useTabStore } from '@/stores/tab'
 import { useUserStore } from '@/stores/user'
 import { usePermissionStore } from '@/stores/permission'
@@ -393,52 +397,12 @@ function handleSidebarEscape(event: KeyboardEvent) {
 const pageError = ref<Error | null>(null)
 const remountTick = ref(0)
 
-/**
- * keep-alive 缓存名单（按组件名匹配，动态登记）：
- * 全部业务页面（列表页 + 编辑/详情页）进入即登记。缓存只保留页面状态
- * （分页页数/查询条件/排序/滚动位置/表单草稿），数据不缓存：列表/详情页
- * 每次重新激活由 ListTemplate / useCachedListPage 统一重拉（激活即刷新）；
- * 表单页（AddTemplate）激活时**只重拉下拉/树等引用数据**（fieldOptions /
- * fieldTreeData，loadTreeData），formData 草稿原样保留——用户中途切到管理页
- * 新增基础数据后切回，下拉要能立刻看到新项，否则「数据库已有、下拉没有」。
- * 缓存 key 含 fullPath（同页不同业务/模式独立缓存）+ tab 失效 tick（关标签/
- * 保存成功后作废，重开为全新页面），缓存上限由 keep-alive :max 兜底。
- *
- * 排除项（按组件名）：
- * - Dashboard：仪表盘每次进入都重挂载拿最新 KPI（保持既有行为）
- * - Profile / ChangePassword：内置验证码倒计时 setInterval，缓存会让
- *   定时器在后台持续跑
- * - Placeholder：静态占位页，无状态可保
- * - Login / LandingPage / TrialBooking / PrivacyPolicy：不在 /app 布局内，
- *   防御性排除
- */
-const PAGE_CACHE_EXCLUDED_NAMES = new Set([
+// 只缓存打开的标签；关闭、保存失效和LRU淘汰均会卸载对应的页面实例。
+// 页面内的激活刷新、编辑草稿以及滚动位置仍沿用现有生命周期。
+const PAGE_CACHE_EXCLUDED_NAMES = [
   'Dashboard', 'Profile', 'ChangePassword', 'Placeholder',
   'Login', 'LandingPage', 'TrialBooking', 'PrivacyPolicy',
-])
-const cachedPageNames = ref<string[]>([])
-
-/**
- * 把当前路由的页面组件名登记进 keep-alive include。
- * 优先取解析后的组件名（懒加载路由首次导航后 vue-router 会把解析结果
- * 写回 matched 记录；<script setup> 的推断名在 __name 上），路由名作为
- * 兜底一并登记（include 匹配不到的名字只是无害的冗余项）。
- */
-function registerCachedPage() {
-  if (route.path === '/dashboard') return
-  const leaf = route.matched[route.matched.length - 1]
-  const comp: unknown = leaf?.components?.default
-  const compName = comp && typeof comp !== 'function'
-    ? ((comp as { name?: string }).name || (comp as { __name?: string }).__name)
-    : undefined
-  if (compName && PAGE_CACHE_EXCLUDED_NAMES.has(compName)) return
-  const candidates = [compName, typeof route.name === 'string' ? route.name : '']
-  for (const name of candidates) {
-    if (name && !PAGE_CACHE_EXCLUDED_NAMES.has(name) && !cachedPageNames.value.includes(name)) {
-      cachedPageNames.value.push(name)
-    }
-  }
-}
+]
 
 onErrorCaptured((err) => {
   console.error('[页面渲染错误]', err)
@@ -469,6 +433,7 @@ interface MenuItem {
 const router = useRouter()
 const route = useRoute()
 const tabStore = useTabStore()
+const openTabPaths = computed(() => tabStore.tabs.map(tab => tab.path))
 const operatorName = ref(localStorage.getItem('operator_name') || '')
 
 const activeTopNav = ref('system')
@@ -790,8 +755,6 @@ onMounted(() => {
     FINANCE_SECTION_NAVIGATION_REQUEST,
     handleAgentFinanceSectionNavigation,
   )
-  // 硬刷新直达子路由时 fullPath watch 不触发，首屏页面也要登记缓存名单
-  registerCachedPage()
 })
 
 onBeforeUnmount(() => {
@@ -864,33 +827,23 @@ function handleTabClick(path: string) {
 }
 
 async function handleCloseTab(path: string) {
-  // 关闭的是当前正在显示的新增/编辑页（/common/add）时，先回到列表页再关标签，
-  // 避免 URL 仍停留在 /common/add?type=xxx 导致 AddTemplate 查不到表单配置
-  const isAddPage = path === '/common/add' || path.startsWith('/common/add?')
-  if (isAddPage) {
-    const fallback = tabStore.tabs.filter(t => t.path !== path).slice(-1)[0]?.path || '/dashboard'
-    // 必须先导航、后 closeTab（内含缓存作废）：若先作废，组件 key 立即变化而路由
-    // 仍在 /common/add，会触发 AddTemplate 瞬态重挂载，其异步 onMounted 在路由
-    // 切走后读不到表单配置而报「Cannot read properties of undefined (reading 'type')」
-    if (route.fullPath === path || route.path === '/common/add') {
-      await router.push(fallback)
-    } else if (tabStore.activeTab !== path) {
-      await router.push(tabStore.activeTab)
-    }
-    tabStore.closeTab(path)
-    return
+  const index = tabStore.tabs.findIndex(tab => tab.path === path)
+  if (index < 0 || !tabStore.tabs[index].closable) return
+  if (route.fullPath === path) {
+    const remaining = tabStore.tabs.filter(tab => tab.path !== path)
+    const fallback = remaining[Math.min(index, remaining.length - 1)]?.path || '/dashboard'
+    // 先离开当前页再移除缓存，避免路由仍指向已关闭页面时瞬态重挂载。
+    await router.push(fallback)
+    if (route.fullPath === path) return // 导航被页面守卫取消时保留标签及草稿。
   }
   tabStore.closeTab(path)
-  if (tabStore.activeTab !== path) {
-    router.push(tabStore.activeTab)
-  }
 }
 
-function handleTabCommand(command: string) {
+async function handleTabCommand(command: string) {
   if (command === 'closeOther') tabStore.closeOtherTabs(route.fullPath)
   else if (command === 'closeAll') {
-    tabStore.closeAllTabs()
-    router.push('/dashboard')
+    await router.push('/dashboard')
+    if (route.path === '/dashboard') tabStore.closeAllTabs()
   }
 }
 
@@ -931,8 +884,6 @@ watch(() => route.fullPath, () => {
   // 的 fullPath 含 type/id/mode，可区分不同业务与新增/编辑/详情，避免多个业务抢占同一个标签。
   // addTab 幂等：已存在同 key 时刷新标题（「新增 xx」→「编辑 xx」），并切为当前标签。
   tabStore.addTab(route.fullPath, resolveTabTitle(route))
-  // 业务页面进入即登记 keep-alive 缓存（排除名单见 registerCachedPage）
-  registerCachedPage()
   // 切换路由时清掉上一个页面的错误态，避免错误页残留影响后续页面
   pageError.value = null
   const parentRouteName = getAgentNavigationParentRouteName(
@@ -958,7 +909,7 @@ watch(() => route.fullPath, () => {
       }
     }
   }
-})
+}, { immediate: true })
 </script>
 
 <style scoped>

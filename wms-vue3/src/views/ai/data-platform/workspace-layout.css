@@ -457,3 +457,7 @@ html.dark .dp-ask-noevidence { color: #d9a441; }
  .dp-sidebar-scrim { position: fixed; inset: 0; display: block; width: 100vw; height: 100dvh; border: 0; padding: 0; background: #10172233; }
  .dp-sidebar-tag { min-width: 36px; }
 }
+
+/* Parent/child evidence and preview state, scoped to the knowledge workspace. */
+.dp-context-notice{padding:10px 13px;border:1px solid var(--dp-line);border-radius:8px;color:var(--dp-muted);background:var(--dp-panel);font-size:13px;line-height:1.7}
+.dp-evidence-passages{display:grid;gap:10px;margin-top:12px}.dp-evidence-passages>section{border-left:2px solid var(--dp-line);padding:4px 0 4px 10px}.dp-evidence-passages>section.match{border-color:var(--dp-red)}.dp-evidence-passages small{font-size:11px;color:var(--dp-muted)}.dp-evidence-passages .match small{color:var(--dp-red)}.dp-evidence-passages p{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.85;font-size:14px;margin:5px 0 0}.dp-source-parent{border-top:1px solid var(--dp-line);margin-top:14px;padding-top:10px}.dp-source-parent>summary{color:var(--dp-red);font-size:13px;cursor:pointer}.dp-source-parent[open]>summary{margin-bottom:12px}

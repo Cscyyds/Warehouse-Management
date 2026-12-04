@@ -38,7 +38,10 @@ with sync_playwright() as p:
         draft = {**base_row, **raw}
         required = '4'
         next_qty, no_deduction_qty = '11', '6'
-        if scene == 'new-decimal':
+        if scene == 'new-one':
+            draft.update(received_qty='0', received_available='0', pending_receipt_qty='100', return_qty='1')
+            required, next_qty, no_deduction_qty = '1', '2', '0'
+        elif scene == 'new-decimal':
             draft.update(qty='1', received_qty='0.1', pending_receipt_qty='0.9', remaining='1', received_available='0.1', return_qty='0.4')
             required, next_qty, no_deduction_qty = '0.3', '0.5', '0.1'
         elif scene == 'new-above':
@@ -74,6 +77,8 @@ with sync_playwright() as p:
                     data={'items':[choice] if parsed.path.endswith('/search') else [dict(purchase_order_id='po-test',order_no='PO-TEST',children=[choice])],'total':1,'page':1,'page_size':20}
             elif parsed.path.endswith('/available-receipt-items-for-deduction'):
                 data={'items':[dict(purchase_receipt_item_id='receipt-test',receipt_no='RK-TEST',product_code='P001',product_name='冲减验证产品',in_stock_qty='100',planned_in_stock_qty='100',warehouse_task_status=0)]}
+                if scene == 'new-multiple':
+                    data['items'].append({**data['items'][0], 'purchase_receipt_item_id':'receipt-test-2', 'receipt_no':'RK-TEST-2'})
             elif parsed.path.endswith('/items/deduction-records'):
                 data={'records':[],'total':0}
             else:
@@ -120,14 +125,29 @@ with sync_playwright() as p:
                     expect(dialog).to_contain_text('已入库可用量：'+('16' if args.backend_responses else '20'))
                     expect(dialog).to_contain_text('空闲量：0')
                     required = '0.0001' if scene.endswith('-decimal') else '14' if args.backend_responses else '10'
-                    expect(dialog).to_contain_text('最少冲减量：'+required)
+                    expect(dialog).to_contain_text('需冲减数量：'+required)
                     assert any('/available-order-items' in path and (not scene.endswith('-search') or path.endswith('/search')) for _,path,_ in requests)
                 else:
-                    expect(dialog).to_contain_text('最少冲减量：'+required)
+                    expect(dialog).to_contain_text('需冲减数量：'+required)
                     if scene == 'new-idle': expect(dialog).to_contain_text('空闲量：5')
-                dialog.locator('.el-input-number input').fill(required)
-                dialog.locator('.el-input-number input').press('Tab')
-                dialog.get_by_role('button',name='确认冲减',exact=True).click()
+                confirm = dialog.get_by_role('button',name='确认冲减',exact=True)
+                quantity_input = dialog.locator('.el-input-number input').first
+                if scene == 'new-multiple':
+                    dialog.locator('.el-input-number input').nth(1).fill('2')
+                    dialog.locator('.el-input-number input').nth(1).press('Tab')
+                expect(confirm).to_be_disabled()
+                # 单行上限为100，但本次所需冲减量更小；超出所需量必须提示并阻止确认。
+                quantity_input.fill('3' if scene == 'new-multiple' else '45' if scene == 'new-one' else str(float(required) + 1))
+                quantity_input.press('Tab')
+                expect(dialog.get_by_role('alert')).to_contain_text('冲减数量合计不能大于需冲减数量 '+required)
+                expect(dialog).not_to_contain_text('已满足冲减要求')
+                expect(confirm).to_be_disabled()
+                expect(dialog).to_be_visible()
+                quantity_input.fill('2' if scene == 'new-multiple' else required)
+                quantity_input.press('Tab')
+                expect(confirm).to_be_enabled()
+                expect(dialog.get_by_role('alert')).to_have_count(0)
+                confirm.click()
                 expect(tag).to_have_text('已补足')
                 expect(statuses.get_by_role('button',name='调整',exact=True)).to_be_visible()
                 qty=page.locator('.wms-detail-items .detail-col-return_qty input')
@@ -138,7 +158,7 @@ with sync_playwright() as p:
                     qty.fill('100'); qty.press('Tab')
                     expect(tag).to_have_text('待补冲减')
                     statuses.get_by_role('button',name='选择冲减',exact=True).click()
-                    expect(dialog).to_contain_text('最少冲减量：80')
+                    expect(dialog).to_contain_text('需冲减数量：80')
                     dialog.get_by_role('button',name='取消',exact=True).click()
                     qty.fill('100.0001'); qty.press('Tab')
                     expect(tag).to_have_text('已补足')

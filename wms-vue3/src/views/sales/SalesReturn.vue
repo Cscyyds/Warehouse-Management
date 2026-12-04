@@ -120,8 +120,8 @@
           <template #default="{ row }">
             <TableRowActions><div class="sales-return-actions">
             <el-button v-perm="'POST /api/v1/tenant-sales-returns/update'" link type="primary" size="small" @click="handleEdit(row)">编辑</el-button>
-            <el-button v-if="row.audit_status === 0" v-perm="'POST /api/v1/tenant-sales-returns/audit'" link type="success" size="small" @click="handleAudit(row, 1)">审核</el-button>
-            <el-button v-if="row.audit_status === 1" v-perm="'POST /api/v1/tenant-sales-returns/unaudit'" link type="warning" size="small" @click="handleAudit(row, 2)">反审核</el-button>
+            <el-button data-wms-overflow="true" v-if="row.audit_status === 0" v-perm="'POST /api/v1/tenant-sales-returns/audit'" link type="success" size="small" @click="handleAudit(row, 1)">审核</el-button>
+            <el-button data-wms-overflow="true" v-if="row.audit_status === 1" v-perm="'POST /api/v1/tenant-sales-returns/unaudit'" link type="warning" size="small" @click="handleAudit(row, 2)">反审核</el-button>
             <el-button v-if="row.audit_status === 1 && row.warehouse_status === 0 && row.return_method !== 'REFUND_ONLY'" v-perm="'POST /api/v1/tenant-sales-returns/warehouse/status/update'" link type="primary" size="small" @click="handleSendWarehouse(row)">发送仓库</el-button>
             <el-button v-if="row.can_cancel_send === 1" v-perm="'POST /api/v1/tenant-sales-returns/warehouse/cancel-send'" link type="warning" size="small" @click="handleCancelSend(row)">撤销发送</el-button>
             <!-- 删除按钮始终显示，不可删除的行由 handleDelete 点击时提示具体原因 -->

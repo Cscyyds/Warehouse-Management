@@ -1,3 +1,4 @@
+import { loadPaymentPendingAmounts } from '@/utils/paymentPendingAmounts'
 import { otherPaymentEditData, otherPaymentRefundPreview, otherReceiptEditData, otherReceiptRefundPreview } from '@/utils/otherPaymentRefund'
 import { normalizeReturnMethod, validateRefundOnlyReturnItems } from '@/utils/returnRefundOnly'
 import { updateDocumentAndResetAudit } from '@/utils/documentAuditReset'
@@ -44,6 +45,7 @@ import { boxLengthEditValue, boxLengthUpdate, isValidBoxLength } from '../utils/
   getSalesOrderDetailV2, createSalesOrderV2, updateSalesOrderV2, addSalesOrderItems, updateSalesOrderItems,
   deleteSalesOrderImages, deleteSalesOrderAttachments,
   getSupplierTypeDetail, createSupplierType, updateSupplierType, getSupplierTypeList,  getSupplierDetail, createSupplier, updateSupplier, deleteSupplierImages, deleteSupplierAttachments,
+  searchUnpaidOrdersForSupplier,
   getPurchaseOrderDetail, createPurchaseOrder, updatePurchaseOrder, addPurchaseOrderItems, updatePurchaseOrderItems, deletePurchaseOrderItem, deletePurchaseOrderImages, deletePurchaseOrderAttachments,
   getPurchaseInboundDetail, createPurchaseInbound, updatePurchaseInbound, addPurchaseInboundItems, updatePurchaseInboundItems, deletePurchaseInboundItems, deletePurchaseInboundImages, deletePurchaseInboundAttachments,
   getPurchaseReturnDetail, createPurchaseReturn, updatePurchaseReturn, addPurchaseReturnItems, updatePurchaseReturnItems, deletePurchaseReturnItem, deletePurchaseReturnImages, deletePurchaseReturnAttachments,
@@ -1053,7 +1055,7 @@ const formConfigMap: Record<string, SceneConfig> = {
         // 宁可明确报错，也不把空串发给后端（`org_id=` 必 422 string_too_short，
         // 用户只能看到「查询员工详情失败」这种定位不到原因的文案）。
         // 置 __handledMessage 与项目错误收敛口径一致：AddTemplate 只 console.warn，
-        // 不再叠一条「加载数据失败」；带列表行缓存时页面仍可用列表行兜底回显。
+        // 不再叠一条「加载数据失败」；详情未成功加载时禁止保存，不使用列表行兜底。
         showErrorDialog('缺少组织信息，无法加载员工详情，请返回「人事资料管理」列表重新进入')
         const err = new Error('缺少组织信息，无法加载员工详情') as Error & { __handledMessage?: boolean }
         err.__handledMessage = true
@@ -4165,14 +4167,18 @@ const formConfigMap: Record<string, SceneConfig> = {
     loadDetail: async (id: string) => {
       const res = await getPaymentOrderDetail(id)
       const data = res.data
+      const items = await loadPaymentPendingAmounts(data.items || [], data.supplier_id,
+        params => searchUnpaidOrdersForSupplier(params, { silent: true }))
+      if (items.some(item => item.pending_payable_amount === undefined)) {
+        ElMessage.warning('部分采购订单的当前待付金额未能核实，已显示为“—”，请核对后操作')
+      }
       const uploadFiles = normalizeUploadDetailFiles(data)
       return {
         ...data,
-        // 详情返回采购订单快照字段；列表选单使用的展示字段需在编辑回显时补齐。
-        items: (data.items || []).map(item => ({
+        // 结算方式使用快照；待付金额单独查询财务接口，不使用 order_amount 代替。
+        items: items.map(item => ({
           ...item,
           payment_method_display: ({ MONTHLY: '月结', CASH: '现金', CREDIT: '挂账', PREPAYMENT: '预存款' } as Record<string, string>)[item.po_payment_method || ''] ?? item.po_payment_method ?? '',
-          pending_payable_amount: item.order_amount,
         })),
         payment_method: paymentMethodLabel(data.payment_method),
         bank_account_id_label: data.bank_account_name,
@@ -4255,7 +4261,7 @@ const formConfigMap: Record<string, SceneConfig> = {
             columns: [
               { key: 'order_no', label: '采购订单号', width: 180, type: 'display' },
               { key: 'payment_method_display', label: '结算方式', width: 110, type: 'display' },
-              { key: 'pending_payable_amount', label: '待付金额', width: 125, type: 'display', hideInEdit: true },
+              { key: 'pending_payable_amount', label: '待付金额', width: 125, type: 'display' },
               { key: 'payment_amount', label: '付款金额', required: true, width: 130, type: 'input' },
               { key: 'remark', label: '备注', width: 150, type: 'input' }
             ]
@@ -4647,7 +4653,7 @@ const formConfigMap: Record<string, SceneConfig> = {
           { key: 'items', label: '', type: 'dynamic-table', span: 24, addLabel: '选择销售订单', addViaDialog: true, addDialogType: 'sales-order', showIndex: true,
             columns: [
               { key: 'order_no', label: '销售订单号', width: 180, type: 'display' },
-              { key: 'receivable_amount', label: '应收金额', width: 125, type: 'display' },
+              { key: 'receivable_amount', label: '待收金额', width: 125, type: 'display' },
               { key: 'collection_amount', label: '收款金额', required: true, width: 130, type: 'input' },
               { key: 'remark', label: '备注', width: 150, type: 'input' }
             ]

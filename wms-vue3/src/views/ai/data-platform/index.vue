@@ -8,6 +8,8 @@ import DataIcon from './DataIcon.vue'
 import ProcessingProgress from './ProcessingProgress.vue'
 import ContentTypeDialog from './ContentTypeDialog.vue'
 import DocumentViewer from './DocumentViewer.vue'
+import ParentContent from './ParentContent.vue'
+import { usablePrepared } from './hierarchy'
 import { cleanText, configError, createChunks, defaultConfig, documentSize, sampleDocuments } from './processing'
 import type { Chunk, ProcessingConfig, SourceDocument } from './processing'
 import { renderAnswer } from './answerFormat'
@@ -69,7 +71,8 @@ const saved = ref(false), savedStats = ref({ documents: 0, chunks: 0 }), jobProg
 const uploadLimits = ref('上传与解析上限由服务器配置')
 const serverChunks = ref<Record<string, Chunk[]>>({})
 const preparedJobs = ref<Record<string, string>>({}), previewApproved = ref(false)
-const preparedReady = computed(() => documents.value.length > 0 && documents.value.every(doc => preparedJobs.value[doc.id]))
+const preparedResults = ref<Record<string, ProcessResult>>({})
+const preparedReady = computed(() => documents.value.length > 0 && documents.value.every(doc => preparedJobs.value[doc.id] && usablePrepared(preparedResults.value[doc.id] || {})))
 let refreshTimer: ReturnType<typeof setInterval> | undefined
 let controller = new AbortController(), activeJob = '', disposed = false
 const formatDate = (value: string) => new Date(value.endsWith('Z') ? value : value + 'Z').toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai', hour12: false })
@@ -118,11 +121,14 @@ watch(searchQuery, resetSearchResults, { flush: 'sync' })
 watch(libraryFilter, () => clearSearch(), { flush: 'sync' })
 
 // ── 知识问答（服务端 /ask，RAG 流式回答 + 引用核对）──
-interface AskMessage { id: string; role: 'user' | 'assistant'; content: string; status: 'streaming' | 'done' | 'error' | 'stopped' | 'no_evidence'; sources: AskSource[]; error?: string; model?: string; question?: string; scope?: string }
+interface AskMessage { id: string; role: 'user' | 'assistant'; content: string; status: 'streaming' | 'done' | 'error' | 'stopped' | 'no_evidence'; sources: AskSource[]; error?: string; model?: string; question?: string; scope?: string; contextNotice?: string }
 const askMessages = ref<AskMessage[]>([])
 const askInput = ref(''), askBusy = ref(false), askLibraryId = ref(''), askTagIds = ref<string[]>([])
 const askEvidenceFor = ref(''), askCiteActive = ref(0), expandedSource = ref(''), askPinned = ref(true)
 const askEvidenceExpanded = ref(false)
+const openSourceParents = ref<Record<string, boolean>>({})
+const sourceKey = (hit: AskSource) => `${hit.document_id}:${hit.version || ''}:${hit.parent_id || hit.id}`
+function toggleSourceParent(hit: AskSource, event: Event) { openSourceParents.value[sourceKey(hit)] = (event.target as HTMLDetailsElement).open }
 const askEvidenceDialog = ref<HTMLDialogElement | null>(null)
 watch(askEvidenceExpanded, expanded => {
   const dialog = askEvidenceDialog.value
@@ -150,6 +156,7 @@ const askScope = computed(() => {
 })
 const askEvidenceMessage = computed(() => askMessages.value.find(m => m.id === askEvidenceFor.value && m.role === 'assistant')
   || [...askMessages.value].reverse().find(m => m.role === 'assistant' && m.sources.length) || null)
+watch(() => askEvidenceMessage.value?.id, () => { openSourceParents.value = {} })
 const askId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8)
 function toggleAskTag(tag: Tag) { askTagIds.value = askTagIds.value.includes(tag.id) ? askTagIds.value.filter(id => id !== tag.id) : [...askTagIds.value, tag.id] }
 function answerHtml(msg: AskMessage) { return renderAnswer(msg.content, msg.sources.length) }
@@ -170,9 +177,11 @@ async function streamAnswer(live: AskMessage, question: string) {
     const result = await api.askKnowledge({ question, library_id: askLibraryId.value || undefined, tag_ids: askTagIds.value, history }, {
       onSources: hits => { live.sources = enrichSources(hits); scrollAsk() },
       onDelta: answer => { live.content = answer; scrollAsk() },
+      onContextNotice: notice => { live.contextNotice = notice },
     }, askController.signal)
     live.content = result.answer
     live.model = result.model
+    live.contextNotice = result.contextNotice
     live.sources = enrichSources(result.sources)
     live.status = result.noEvidence ? 'no_evidence' : 'done'
   } catch (error) {
@@ -195,7 +204,7 @@ async function retryAnswer(msg: AskMessage) {
   if (askBusy.value || !msg.question) return
   const live = askMessages.value.find(m => m.id === msg.id)
   if (!live) return
-  live.content = ''; live.error = ''; live.sources = []; live.status = 'streaming'
+  live.content = ''; live.error = ''; live.contextNotice = ''; live.sources = []; live.status = 'streaming'
   askEvidenceFor.value = live.id; askCiteActive.value = 0
   await streamAnswer(live, msg.question)
 }
@@ -368,7 +377,7 @@ function reviewPending() {
   const doc = documents.value.find(item => item.serverStatus === 'done' && !confirmedContentTypes.value[item.id]) || documents.value.find(item => item.serverStatus === 'done')
   if (doc) { selectDoc(doc.id); void openFullPreview(doc) }
 }
-watch(() => [config.titleIndex, config.autoIndex, config.imageIndex, JSON.stringify(confirmedContentTypes.value)], () => { serverChunks.value = {}; preparedJobs.value = {}; previewApproved.value = false })
+watch(() => [config.titleIndex, config.autoIndex, config.imageIndex, JSON.stringify(confirmedContentTypes.value)], () => { serverChunks.value = {}; preparedJobs.value = {}; preparedResults.value = {}; previewApproved.value = false })
 function notify(message: string, type: FeedbackMessageType | 'error' = 'info') {
   if (type === 'error') showErrorDialog(message)
   else showMessage(message, type)
@@ -405,7 +414,7 @@ function removeImported(id: string) {
 function chunksFor(result: ProcessResult, doc: { id: string; name: string }): Chunk[] { return result.chunks.map(c => ({ ...c, sourceId: doc.id, sourceName: doc.name })) }
 function entryFor(result: ProcessResult, doc: ServerDocument): LibraryEntry {
   return { id: doc.id, name: doc.name, kind: doc.kind.toUpperCase(), chars: result.text_chars, chunks: chunksFor(result, doc), at: formatDate(doc.created_at),
-    target: result.options.library_name, libraryId: doc.library_id || '', category: doc.category, tags: doc.tags || [], description: doc.description, config: { ...defaultConfig, ...result.options, model: result.embedding_model }, sample: false, version: doc.process_job_id }
+    target: result.options.library_name, libraryId: doc.library_id || '', category: doc.category, tags: doc.tags || [], description: doc.description, config: { ...defaultConfig, ...result.options, model: result.embedding_model }, sample: false, version: doc.active_process_job_id || doc.process_job_id }
 }
 async function refreshServer(restore = false) {
   if (syncing.value || disposed) return
@@ -417,9 +426,10 @@ async function refreshServer(restore = false) {
     const entries: LibraryEntry[] = []
     for (const doc of docs.filter(item => item.status === 'indexed')) removeImported(doc.id)
     for (const doc of docs) {
-      if (doc.status === 'indexed' && doc.process_job_id) {
+      const activeVersion = doc.active_process_job_id || (doc.status === 'indexed' ? doc.process_job_id : null)
+      if (activeVersion) {
         const existing = library.value.find(e => e.id === doc.id)
-        entries.push(existing?.version === doc.process_job_id ? existing : entryFor(await api.request<ProcessResult>(`/jobs/${doc.process_job_id}/result`), doc))
+        entries.push(existing?.version === activeVersion ? existing : entryFor(await api.request<ProcessResult>(`/jobs/${activeVersion}/result`), doc))
       } else if (restore && doc.parse_job_id) {
         const existing = documents.value.find(d => d.id === doc.id), status = jobs.find(j => j.id === doc.parse_job_id)?.status || doc.status
         if (existing?.serverStatus === status) continue
@@ -492,7 +502,7 @@ function goStep(next: number) {
 }
 async function generatePrepared() {
   if (!ready.value || !contentTypesReady.value || running.value || parsing.value) return
-  running.value = true; controller = new AbortController(); errors.value = []; previewApproved.value = false; preparedJobs.value = {}; serverChunks.value = {}; jobProgress.value = 0
+  running.value = true; controller = new AbortController(); errors.value = []; previewApproved.value = false; preparedJobs.value = {}; preparedResults.value = {}; serverChunks.value = {}; jobProgress.value = 0
   try {
     const batch = documents.value.slice()
     for (let i = 0; i < batch.length; i++) {
@@ -503,6 +513,8 @@ async function generatePrepared() {
       const done = await api.waitJob(job.id, j => { jobStage.value = `生成待入库结果 · ${doc.name} · ${j.stage}`; jobProgress.value = Math.round((i * 100 + j.progress) / batch.length) }, controller.signal)
       if (done.status !== 'done') throw new Error(done.error || '生成预览未完成，请重试')
       const result = await api.request<ProcessResult>(`/jobs/${job.id}/result`, {}, controller.signal)
+      if (!usablePrepared(result)) throw new Error(result.preview_error || '待入库预览已过期，请重新生成')
+      preparedResults.value[doc.id] = result
       serverChunks.value[doc.id] = chunksFor(result, doc); preparedJobs.value[doc.id] = job.id; activeJob = ''
     }
     notify('待入库切片和增强索引已生成，请检查预览后确认入库', 'success')
@@ -517,6 +529,10 @@ async function beginProcess() {
   const batch = documents.value.slice(), preparedBatch = { ...preparedJobs.value }, options = { titleIndex: config.titleIndex, autoIndex: config.autoIndex, imageIndex: config.imageIndex, library_name: targetName.value.trim(), description: description.value }
   let completed = 0, completedChunks = 0
   try {
+    const snapshots = await Promise.all(batch.map(doc => api.request<ProcessResult>(`/jobs/${preparedBatch[doc.id]}/result`, {}, controller.signal)))
+    for (let i = 0; i < batch.length; i++) {
+      if (!usablePrepared(snapshots[i]!)) { delete preparedJobs.value[batch[i]!.id]; previewApproved.value = false; throw new Error(snapshots[i]!.preview_error || '待入库预览已过期，请重新生成') }
+    }
     for (const doc of batch) {
       const job = await api.post<ServerJob>(`/documents/${doc.id}/process`, { ...options, prepared_job_id: preparedBatch[doc.id] }, controller.signal)
       activeJob = job.id
@@ -559,7 +575,7 @@ async function retryTask(task: ServerJob) {
   } catch (error) { if (!controller.signal.aborted) notify(error instanceof Error ? error.message : '重试失败', 'error') }
   finally { parsing.value = false; activeJob = '' }
 }
-function newImport() { preparedJobs.value = {}; previewApproved.value = false; documents.value = []; selectedId.value = ''; saved.value = false; savedStats.value = { documents: 0, chunks: 0 }; step.value = 1; section.value = 'import'; errors.value = []; serverChunks.value = {} }
+function newImport() { preparedJobs.value = {}; preparedResults.value = {}; previewApproved.value = false; documents.value = []; selectedId.value = ''; saved.value = false; savedStats.value = { documents: 0, chunks: 0 }; step.value = 1; section.value = 'import'; errors.value = []; serverChunks.value = {} }
 function exportData(entry?: LibraryEntry) {
   const url = URL.createObjectURL(new Blob([JSON.stringify(entry || { target: targetName.value, config: { ...config }, chunks: allChunks.value, preview: !saved.value }, null, 2)], { type: 'application/json' }))
   const link = document.createElement('a'); link.href = url; link.download = `${entry?.name || '数据处理预览'}.json`; link.click(); setTimeout(() => URL.revokeObjectURL(url), 1000)
@@ -622,8 +638,8 @@ onMounted(() => {
         for (const item of documents.value) {
           const id = preparedJobs.value[item.id]
           if (id) {
-            try { serverChunks.value[item.id] = chunksFor(await api.request<ProcessResult>(`/jobs/${id}/result`), item) }
-            catch { delete preparedJobs.value[item.id] }
+            try { const result = await api.request<ProcessResult>(`/jobs/${id}/result`); if (!usablePrepared(result)) throw new Error(result.preview_error || '待入库预览采用旧规则，请重新生成'); preparedResults.value[item.id] = result; serverChunks.value[item.id] = chunksFor(result, item) }
+            catch { delete preparedJobs.value[item.id]; delete preparedResults.value[item.id]; errors.value.push(`${item.name}：待入库预览已过期，请重新生成`) }
           }
         }
       }
@@ -717,7 +733,7 @@ onBeforeUnmount(() => { clearSidebarCloseTimer(); closeAskEvidence(); disposed =
               <section v-if="step === 3" class="dp-panel"><div class="dp-panel-heading"><div><h2>配置处理选项</h2><p>确认目标知识库和处理选项。</p></div><span class="dp-section-number">03</span></div><label for="kb-name">目标知识库<span class="dp-required">*</span></label><div class="dp-kb-row"><select id="kb-name" v-model="targetName" :disabled="running || libraryBusy"><option v-for="lib in libraries" :key="lib.id" :value="lib.name">{{ lib.name }}（{{ lib.document_count }} 份）</option><option v-if="!libraries.some(lib => lib.name === targetName)" :value="targetName">{{ targetName }}</option></select><button type="button" class="dp-button dp-secondary" :disabled="running || libraryBusy" @click="showNewLibrary = !showNewLibrary">{{ showNewLibrary ? '取消新建' : '新建知识库' }}</button></div><div v-if="showNewLibrary" class="dp-kb-row"><input v-model="newLibraryName" :disabled="running || libraryBusy" maxlength="120" placeholder="新知识库名称，例如：安装说明书库" aria-label="新知识库名称" @keyup.enter="addLibrary" /><button type="button" class="dp-button dp-primary" :disabled="running || libraryBusy || !newLibraryName.trim()" @click="addLibrary">创建</button></div><label for="kb-description">补充说明 <small>选填</small></label><textarea id="kb-description" v-model="description" :disabled="running" rows="3" maxlength="500" placeholder="补充这批资料的用途、适用范围或版本信息…"></textarea><div class="dp-config-summary dp-confirm-options"><h3>处理方式</h3><p class="dp-confirm-hint">处理时将按以下选项执行</p><label class="dp-switch-line"><span><strong>带上文档标题</strong><small>在每段内容中标明文档来源</small></span><input v-model="config.titleIndex" :disabled="running" type="checkbox" role="switch" /><i></i></label><label class="dp-switch-line"><span><strong>提取内容摘要</strong><small>为每段内容生成简洁摘要</small></span><input v-model="config.autoIndex" :disabled="running" type="checkbox" role="switch" /><i></i></label><label class="dp-switch-line"><span><strong>识别图片内容</strong><small>分析有效配图并生成文字说明</small></span><input v-model="config.imageIndex" :disabled="running" type="checkbox" role="switch" /><i></i></label></div><div class="dp-notice"><DataIcon name="info" :size="17" /><p>先按以上选项生成待入库结果；确认后直接将已预览的内容向量化，不重复调用摘要或图片模型。</p></div></section>
               <section v-if="step === 3" class="dp-panel" style="margin-top:16px">
                 <div class="dp-panel-heading"><div><h2>待入库结果</h2><p>先生成完整切片、摘要和图片说明，预览确认后再向量化入库。修改处理选项或内容类型后需重新生成。</p></div><button v-if="preparedReady" class="dp-button dp-secondary" :disabled="running || parsing" @click="generatePrepared">重新生成预览</button></div>
-                <div v-for="doc in documents" :key="doc.id" class="dp-file-row"><span class="dp-file-meta"><strong>{{ doc.name }}</strong><small>{{ preparedJobs[doc.id] ? `已生成 · ${serverChunks[doc.id]?.length ?? '—'} 个分块` : '尚未生成完整结果' }}</small></span><button v-if="preparedJobs[doc.id]" class="dp-preview-link" @click="openFullPreview(doc)">查看待入库切片与索引 ↗</button></div>
+                <div v-for="doc in documents" :key="doc.id" class="dp-file-row"><span class="dp-file-meta"><strong>{{ doc.name }}</strong><small>{{ preparedJobs[doc.id] ? `已生成 · ${preparedResults[doc.id]?.parents?.length ?? '—'} 组完整内容 · ${serverChunks[doc.id]?.length ?? '—'} 个检索片段` : '尚未生成完整结果' }}</small></span><button v-if="preparedJobs[doc.id]" class="dp-preview-link" @click="openFullPreview(doc)">查看待入库切片与索引 ↗</button></div>
                 <label v-if="preparedReady" style="display:flex;gap:8px;align-items:center;margin-top:16px"><input v-model="previewApproved" type="checkbox" :disabled="running" />我已检查待入库切片及索引，确认使用这份结果入库</label>
               </section>
               <div v-if="step === 3 && activeDoc?.serverStatus === 'done'" class="dp-preview-jump">
@@ -750,7 +766,7 @@ onBeforeUnmount(() => { clearSidebarCloseTimer(); closeAskEvidence(); disposed =
           </div>
         </template>
 
-        <section v-else-if="section === 'library'" class="dp-panel dp-library-panel"><div class="dp-library-heading"><div><h2>我的知识库</h2><p>创建知识库后，可在导入资料时选择。</p></div><button type="button" class="dp-button dp-primary" @click="showLibraryDialog = true"><DataIcon name="plus" :size="17" />新增知识库</button></div><div class="dp-kb-chips"><button type="button" class="dp-kb-chip" :class="{ active: !libraryFilter }" @click="libraryFilter = ''">全部资料 <small>{{ library.length }}</small></button><button v-for="lib in libraries" :key="lib.id" type="button" class="dp-kb-chip" :class="{ active: libraryFilter === lib.id }" @click="openLibrary(lib)">{{ lib.name }} <small>{{ lib.document_count }}</small></button><button v-if="libraryFilter" type="button" class="dp-kb-delete-link" :disabled="libraryBusy" @click="confirmDeleteSelectedLibrary"><DataIcon name="trash" :size="15" />删除当前知识库</button></div><div class="dp-kb-search"><div class="dp-kb-search-bar"><DataIcon name="spark" :size="16" /><input v-model="searchQuery" placeholder="语义检索：例如「上合页距门顶多少毫米」" aria-label="知识库语义检索" @keyup.enter="runSearch" /><button type="button" class="dp-button dp-primary" :disabled="searching || !searchQuery.trim()" @click="runSearch">{{ searching ? '检索中…' : '检索' }}</button></div><p class="dp-kb-search-scope">检索范围：{{ searchScope }}</p><div v-if="tags.length" class="dp-kb-search-tags"><button v-for="tag in tags" :key="tag.id" type="button" class="dp-tag-chip" :class="{ active: searchTagIds.includes(tag.id) }" @click="toggleSearchTag(tag)">{{ tag.name }}</button></div><p v-if="searchError" class="dp-parser-note" role="alert">{{ searchError }}</p><div v-if="searchResults.length" class="dp-kb-hits"><div v-for="hit in searchResults" :key="(hit.version || '') + hit.id" class="dp-kb-hit"><div class="dp-kb-hit-head"><strong>{{ hit.document_name || hit.document_id.slice(0, 8) }}</strong><span>{{ Math.round(hit.score * 100) }}%</span></div><p>{{ hit.text }}</p><small v-if="originMeta(hit.origin)">{{ originMeta(hit.origin) }}</small></div></div><p v-else-if="searchedOnce && !searching" class="dp-parser-note">没有命中：换个说法，或确认资料已完成入库。</p></div><div class="dp-list-toolbar"><h2>全部资料 <span>{{ library.length }}</span></h2><div class="dp-search"><DataIcon name="search" :size="17" /><input v-model="search" placeholder="搜索资料、知识库或分类" aria-label="搜索知识库资料" /></div></div><div v-if="!visibleLibrary.length" class="dp-collection-empty"><DataIcon name="database" :size="42" /><h3>{{ library.length ? '没有找到匹配的资料' : '为你的知识库添加第一份资料' }}</h3><p>上传资料、选择索引增强方式，构建自己的知识空间。</p><button class="dp-button dp-primary" @click="saved ? newImport() : navigate('import')"><DataIcon name="plus" :size="16" />添加数据</button></div><div v-else class="dp-table-scroll"><table class="dp-library-table"><thead><tr><th>资料名称</th><th>知识库 / 分类</th><th>数据分块</th><th>状态</th><th>操作</th></tr></thead><tbody><tr v-for="entry in visibleLibrary" :key="entry.id"><td><div class="dp-table-file"><span class="dp-file-badge small">{{ entry.kind }}</span><div><strong>{{ entry.name }}</strong><small>{{ entry.at }}{{ entry.sample ? ' · 示例' : '' }}</small></div></div></td><td>{{ entry.target }}<small>{{ entry.category }}</small><small v-if="entry.tags.length" class="dp-tag-inline">{{ entry.tags.map(tag => tag.name).join('、') }}</small></td><td>{{ entry.chunks.length }} 块<small>{{ entry.chars.toLocaleString() }} 字符</small></td><td><span class="dp-status-pill"><span></span>已入库</span></td><td><div class="dp-table-actions"><button class="dp-icon-button" aria-label="查看分块" @click="inspecting = entry"><DataIcon name="eye" :size="17" /></button><button class="dp-icon-button" aria-label="导出分块 JSON" @click="exportData(entry)"><DataIcon name="download" :size="17" /></button><button class="dp-icon-button" aria-label="移除资料" @click="removing = entry.id"><DataIcon name="trash" :size="17" /></button></div></td></tr></tbody></table></div><div class="dp-list-footnote"><DataIcon name="info" :size="15" />已入库资料保存在服务器中，可查看分块、导出或移除。</div></section>
+        <section v-else-if="section === 'library'" class="dp-panel dp-library-panel"><div class="dp-library-heading"><div><h2>我的知识库</h2><p>创建知识库后，可在导入资料时选择。</p></div><button type="button" class="dp-button dp-primary" @click="showLibraryDialog = true"><DataIcon name="plus" :size="17" />新增知识库</button></div><div class="dp-kb-chips"><button type="button" class="dp-kb-chip" :class="{ active: !libraryFilter }" @click="libraryFilter = ''">全部资料 <small>{{ library.length }}</small></button><button v-for="lib in libraries" :key="lib.id" type="button" class="dp-kb-chip" :class="{ active: libraryFilter === lib.id }" @click="openLibrary(lib)">{{ lib.name }} <small>{{ lib.document_count }}</small></button><button v-if="libraryFilter" type="button" class="dp-kb-delete-link" :disabled="libraryBusy" @click="confirmDeleteSelectedLibrary"><DataIcon name="trash" :size="15" />删除当前知识库</button></div><div class="dp-kb-search"><div class="dp-kb-search-bar"><DataIcon name="spark" :size="16" /><input v-model="searchQuery" placeholder="检索：例如「上合页距门顶多少毫米」" aria-label="知识库资料检索" @keyup.enter="runSearch" /><button type="button" class="dp-button dp-primary" :disabled="searching || !searchQuery.trim()" @click="runSearch">{{ searching ? '检索中…' : '检索' }}</button></div><p class="dp-kb-search-scope">检索范围：{{ searchScope }}</p><div v-if="tags.length" class="dp-kb-search-tags"><button v-for="tag in tags" :key="tag.id" type="button" class="dp-tag-chip" :class="{ active: searchTagIds.includes(tag.id) }" @click="toggleSearchTag(tag)">{{ tag.name }}</button></div><p v-if="searchError" class="dp-parser-note" role="alert">{{ searchError }}</p><div v-if="searchResults.length" class="dp-kb-hits"><div v-for="hit in searchResults" :key="(hit.version || '') + hit.id" class="dp-kb-hit"><div class="dp-kb-hit-head"><strong>{{ hit.document_name || hit.document_id.slice(0, 8) }}</strong><span>相关资料</span></div><p>{{ hit.text }}</p><small v-if="originMeta(hit.origin)">{{ originMeta(hit.origin) }}</small></div></div><p v-else-if="searchedOnce && !searching" class="dp-parser-note">没有命中：换个说法，或确认资料已完成入库。</p></div><div class="dp-list-toolbar"><h2>全部资料 <span>{{ library.length }}</span></h2><div class="dp-search"><DataIcon name="search" :size="17" /><input v-model="search" placeholder="搜索资料、知识库或分类" aria-label="搜索知识库资料" /></div></div><div v-if="!visibleLibrary.length" class="dp-collection-empty"><DataIcon name="database" :size="42" /><h3>{{ library.length ? '没有找到匹配的资料' : '为你的知识库添加第一份资料' }}</h3><p>上传资料、选择索引增强方式，构建自己的知识空间。</p><button class="dp-button dp-primary" @click="saved ? newImport() : navigate('import')"><DataIcon name="plus" :size="16" />添加数据</button></div><div v-else class="dp-table-scroll"><table class="dp-library-table"><thead><tr><th>资料名称</th><th>知识库 / 分类</th><th>数据分块</th><th>状态</th><th>操作</th></tr></thead><tbody><tr v-for="entry in visibleLibrary" :key="entry.id"><td><div class="dp-table-file"><span class="dp-file-badge small">{{ entry.kind }}</span><div><strong>{{ entry.name }}</strong><small>{{ entry.at }}{{ entry.sample ? ' · 示例' : '' }}</small></div></div></td><td>{{ entry.target }}<small>{{ entry.category }}</small><small v-if="entry.tags.length" class="dp-tag-inline">{{ entry.tags.map(tag => tag.name).join('、') }}</small></td><td>{{ entry.chunks.length }} 块<small>{{ entry.chars.toLocaleString() }} 字符</small></td><td><span class="dp-status-pill"><span></span>已入库</span></td><td><div class="dp-table-actions"><button class="dp-icon-button" aria-label="查看分块" @click="inspecting = entry"><DataIcon name="eye" :size="17" /></button><button class="dp-icon-button" aria-label="导出分块 JSON" @click="exportData(entry)"><DataIcon name="download" :size="17" /></button><button class="dp-icon-button" aria-label="移除资料" @click="removing = entry.id"><DataIcon name="trash" :size="17" /></button></div></td></tr></tbody></table></div><div class="dp-list-footnote"><DataIcon name="info" :size="15" />已入库资料保存在服务器中，可查看分块、导出或移除。</div></section>
         <section v-else-if="section === 'tasks'" class="dp-panel dp-library-panel"><div class="dp-list-toolbar"><h2>处理记录 <span>{{ tasks.length }}</span></h2><button class="dp-button dp-secondary" :disabled="syncing" @click="refreshServer(true)">刷新状态</button></div><div v-if="!tasks.length" class="dp-collection-empty"><DataIcon name="clock" :size="42" /><h3>每一份知识，都有来时的路</h3><p>上传与入库后，可在这里查看实际处理状态。</p></div><div v-for="task in tasks" :key="task.id" class="dp-task-row"><span class="dp-task-icon"><DataIcon :name="task.status === 'done' ? 'check' : 'clock'" /></span><div><h3>{{ task.kind === 'parse' ? '文件解析' : task.kind === 'prepare' ? '生成待入库预览' : '知识库入库' }} · {{ task.document_name || task.document_id.slice(0, 8) }}</h3><p>{{ formatDate(task.created_at) }} · {{ task.stage }} · {{ task.progress }}%</p><p v-if="task.error" role="alert">{{ task.error }}</p></div><span class="dp-status-pill" :class="{ cancelled: task.status !== 'done' }">{{ statusText(task.status) }}</span><button v-if="['failed','partial','cancelled','queued'].includes(task.status)" class="dp-button dp-secondary" :disabled="running || parsing" @click="retryTask(task)">{{ task.status === 'queued' ? '重新派发' : '重试' }}</button></div></section>
         <section v-else-if="section === 'ask'" class="dp-ask-layout" aria-labelledby="dp-ask-title">
           <h1 id="dp-ask-title" class="dp-ask-sr-only">知识问答</h1>
@@ -799,8 +815,9 @@ onBeforeUnmount(() => { clearSidebarCloseTimer(); closeAskEvidence(); disposed =
                     <span class="dp-ask-avatar"><DataIcon name="spark" :size="16" /></span>
                     <div class="dp-ask-answer-card">
                       <div v-if="msg.status === 'streaming' && !msg.content" class="dp-ask-progress" role="status"><span class="dp-ask-spinner"></span>{{ msg.sources.length ? `已找到 ${msg.sources.length} 条相关资料，正在生成回答…` : '正在检索相关资料…' }}</div>
+                      <p v-if="msg.contextNotice" class="dp-context-notice" role="status">{{ msg.contextNotice }}</p>
                       <div v-if="msg.content" class="dp-ask-answer" :class="{ streaming: msg.status === 'streaming' }" v-html="answerHtml(msg)" @click="selectCitation($event, msg)" @keydown.enter="selectCitation($event, msg)" @keydown.space="selectCitation($event, msg)"></div>
-                      <div v-if="msg.status === 'no_evidence'" class="dp-ask-noevidence"><DataIcon name="info" :size="16" /><p>当前范围内未找到可回答的资料。可更换关键词、切换知识库或清除标签；资料未入库时请先完成导入。</p><button class="dp-plain-link" @click="navigate('import')">去导入数据</button></div>
+                      <div v-if="msg.status === 'no_evidence' && !msg.contextNotice" class="dp-ask-noevidence"><DataIcon name="info" :size="16" /><p>当前范围内未找到可回答的资料。可更换关键词、切换知识库或清除标签；资料未入库时请先完成导入。</p><button class="dp-plain-link" @click="navigate('import')">去导入数据</button></div>
                       <div v-if="msg.status === 'error'" class="dp-ask-error" role="alert"><DataIcon name="info" :size="16" /><p>{{ msg.error }}</p><button class="dp-plain-link" @click="retryAnswer(msg)">重试</button></div>
                       <div v-if="msg.status === 'stopped'" class="dp-ask-stopped"><DataIcon name="info" :size="15" /><span>已停止生成</span><button class="dp-plain-link" @click="retryAnswer(msg)">重新生成</button></div>
                       <div v-if="msg.status === 'done' || msg.status === 'stopped'" class="dp-ask-meta">
@@ -828,11 +845,13 @@ onBeforeUnmount(() => { clearSidebarCloseTimer(); closeAskEvidence(); disposed =
               <p v-if="askEvidenceMessage" class="dp-ask-evidence-scope">{{ askEvidenceMessage.scope }}</p>
               <div v-if="!askEvidenceMessage" class="dp-ask-evidence-empty"><span class="dp-ask-evidence-empty-icon"><DataIcon name="layers" :size="24" /></span><strong>引用来源随回答生成</strong><p>回答中的引用编号会对应到这里，点击编号可定位原文。</p></div>
               <div v-else class="dp-ask-evidence-list">
-                <article v-for="(hit, i) in askEvidenceMessage.sources" :key="hit.id" :id="`dp-source-${askEvidenceMessage.id}-${i + 1}`" class="dp-ask-source" :class="{ active: askCiteActive === i + 1 && askEvidenceFor === askEvidenceMessage.id }">
-                  <div class="dp-ask-source-head"><span class="dp-ask-source-no">{{ i + 1 }}</span><strong>{{ hit.document_name || hit.document_id.slice(0, 8) }}</strong><span class="dp-ask-source-score">{{ Math.round(hit.score * 100) }}%</span></div>
+                <article v-for="(hit, i) in askEvidenceMessage.sources" :key="sourceKey(hit)" :id="`dp-source-${askEvidenceMessage.id}-${i + 1}`" class="dp-ask-source" :class="{ active: askCiteActive === i + 1 && askEvidenceFor === askEvidenceMessage.id }">
+                  <div class="dp-ask-source-head"><span class="dp-ask-source-no">{{ i + 1 }}</span><strong>{{ hit.document_name || hit.document_id.slice(0, 8) }}</strong></div>
                   <small v-if="originMeta(hit.origin)" class="dp-ask-source-origin">{{ originMeta(hit.origin) }}</small>
-                  <p class="dp-ask-source-text" :class="{ expanded: expandedSource === `${askEvidenceMessage.id}:${i}` }">{{ hit.text }}</p>
-                  <button class="dp-plain-link" @click="expandedSource = expandedSource === `${askEvidenceMessage.id}:${i}` ? '' : `${askEvidenceMessage.id}:${i}`">{{ expandedSource === `${askEvidenceMessage.id}:${i}` ? '收起' : '展开全文' }}</button>
+                  <div v-if="hit.passages?.length" class="dp-evidence-passages"><section v-for="(passage, part) in hit.passages" :key="part" :class="passage.kind"><small>{{ passage.kind === 'match' ? '直接命中的片段' : '补充的原文上下文' }}</small><p>{{ passage.text }}</p></section></div>
+                  <p v-else class="dp-ask-source-text" :class="{ expanded: expandedSource === `${askEvidenceMessage.id}:${i}` }">{{ hit.text }}</p>
+                  <button v-if="!hit.passages?.length" class="dp-plain-link" @click="expandedSource = expandedSource === `${askEvidenceMessage.id}:${i}` ? '' : `${askEvidenceMessage.id}:${i}`">{{ expandedSource === `${askEvidenceMessage.id}:${i}` ? '收起' : '展开全文' }}</button>
+                  <details v-if="hit.parent_id && hit.parent_job_id" class="dp-source-parent" :open="openSourceParents[sourceKey(hit)] || false" @toggle="toggleSourceParent(hit, $event)"><summary>查看完整原文</summary><ParentContent v-if="openSourceParents[sourceKey(hit)]" :document-id="hit.document_id" :parent-id="hit.parent_id" :job-id="hit.parent_job_id" :version="hit.version" :child-id="hit.hit_child_ids?.[0] || hit.id" /></details>
                 </article>
               </div>
             </div>

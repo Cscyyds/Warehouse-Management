@@ -1,3 +1,5 @@
+import type { TokenCount } from './hierarchy'
+
 export interface ProcessingConfig {
   storage: 'chunks' | 'whole'
   condition: 'always' | 'threshold'
@@ -46,6 +48,13 @@ export interface Chunk {
   index: string
   start: number
   end: number
+  parent_id?: string
+  parent_start?: number
+  parent_end?: number
+  order?: number
+  required_part_ids?: string[]
+  text_tokens?: TokenCount
+  embedding_tokens?: TokenCount
   /** 服务端分块来源：page / heading_path / step_range / question / clause / sheet 等 */
   origin?: Record<string, unknown>
 }

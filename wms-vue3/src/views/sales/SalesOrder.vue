@@ -119,8 +119,8 @@
             <el-button v-perm="'GET /api/v1/tenant-sales-orders/detail'" link type="primary" size="small" @click="handleView(row)">查看</el-button>
             <el-button v-perm="'POST /api/v1/tenant-sales-orders/update'" link type="primary" size="small" @click="handleEdit(row)">编辑</el-button>
             <el-button v-perm="'GET /api/v1/tenant-sales-orders/print/pdf'" :loading="printingId === row.sales_order_id" link type="primary" size="small" @click="handlePrintPdf(row)">打印</el-button>
-            <el-button v-if="row.audit_status === 0" v-perm="'POST /api/v1/tenant-sales-orders/audit'" link type="success" size="small" @click="handleAudit(row, 1)">审核</el-button>
-            <el-button v-if="row.audit_status === 1" v-perm="'POST /api/v1/tenant-sales-orders/unaudit'" link type="warning" size="small" @click="handleAudit(row, 2)">反审核</el-button>
+            <el-button data-wms-overflow="true" v-if="row.audit_status === 0" v-perm="'POST /api/v1/tenant-sales-orders/audit'" link type="success" size="small" @click="handleAudit(row, 1)">审核</el-button>
+            <el-button data-wms-overflow="true" v-if="row.audit_status === 1" v-perm="'POST /api/v1/tenant-sales-orders/unaudit'" link type="warning" size="small" @click="handleAudit(row, 2)">反审核</el-button>
             <el-button v-if="row.audit_status === 0" v-perm="'POST /api/v1/tenant-sales-orders/delete'" link type="danger" size="small" @click="handleDelete(row)">删除</el-button>
             <el-dropdown v-if="row.warehouse_status >= 1" trigger="click" @command="(cmd: string) => handleRowCommand(cmd, row)">
               <el-button link type="primary" size="small" aria-label="更多操作"><el-icon :size="14"><MoreFilled /></el-icon></el-button>
@@ -349,7 +349,6 @@ function handleEdit(row: SalesOrderListItemV2) {
 }
 // 查看态：复用 AddTemplate 的只读渲染（readonly=1），表单全部禁用、可看图片/附件
 function handleView(row: SalesOrderListItemV2) {
-  sessionStorage.setItem('editData:salesOrder', JSON.stringify(row))
   router.push({ path: '/common/add', query: { type: 'salesOrder', id: row.sales_order_id, mode: 'edit', readonly: '1' } })
 }
 

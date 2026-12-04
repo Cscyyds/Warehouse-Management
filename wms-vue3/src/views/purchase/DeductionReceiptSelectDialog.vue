@@ -14,8 +14,8 @@
         <span>总可退余量：<b>{{ remaining }}</b></span>
         <span>已入库可用量：<b>{{ receivedAvailable }}</b></span>
         <span>空闲量：<b>{{ idleQty }}</b></span>
-        <span>最少冲减量：<b class="text-danger">{{ requiredDeductionQty }}</b></span>
-        <span>已选冲减合计：<b :class="deductionTotal >= requiredDeductionQty ? 'text-success' : 'text-warning'">{{ deductionTotal }}</b></span>
+        <span>需冲减数量：<b class="text-danger">{{ requiredDeductionQty }}</b></span>
+        <span>已选冲减合计：<b :class="deductionTotalClass">{{ deductionTotal }}</b></span>
       </div>
     </div>
 
@@ -58,8 +58,11 @@
     </el-table>
 
     <div class="deduction-footer-info">
-      <span>已选冲减合计：<b :class="deductionTotal >= requiredDeductionQty ? 'text-success' : 'text-danger'">{{ deductionTotal }}</b></span>
-      <span v-if="deductionTotal < requiredDeductionQty" class="text-danger">
+      <span>已选冲减合计：<b :class="deductionTotalClass">{{ deductionTotal }}</b></span>
+      <span v-if="isDeductionExceeded" class="text-danger" role="alert">
+        冲减数量合计不能大于需冲减数量 {{ requiredDeductionQty }}，当前超出 {{ (deductionTotal - requiredDeductionQty).toFixed(4) }}，请调整后再确认
+      </span>
+      <span v-else-if="deductionTotal < requiredDeductionQty" class="text-danger">
         还差 {{ (requiredDeductionQty - deductionTotal).toFixed(4) }}
       </span>
       <span v-else class="text-success">已满足冲减要求</span>
@@ -108,8 +111,13 @@ const deductionTotal = computed(() => {
   return getSelectedPurchaseReturnDeductionQty(Object.values(deductionQtyMap).map(deduction_qty => ({ deduction_qty })))
 })
 
+const isDeductionExceeded = computed(() => deductionTotal.value > props.requiredDeductionQty)
+const deductionTotalClass = computed(() => isDeductionExceeded.value
+  ? 'text-danger'
+  : deductionTotal.value === props.requiredDeductionQty ? 'text-success' : 'text-warning')
+
 const canConfirm = computed(() => {
-  return deductionTotal.value >= props.requiredDeductionQty && deductionTotal.value > 0
+  return !loading.value && deductionTotal.value === props.requiredDeductionQty && deductionTotal.value > 0
 })
 
 function onOpen() {
@@ -168,6 +176,10 @@ function handleConfirm() {
     return
   }
   const total = getSelectedPurchaseReturnDeductionQty(deductions)
+  if (total > props.requiredDeductionQty) {
+    ElMessage.warning(`冲减数量合计 ${total} 不能大于需冲减数量 ${props.requiredDeductionQty}，请调整后再确认`)
+    return
+  }
   if (total < props.requiredDeductionQty) {
     ElMessage.warning(`冲减合计 ${total} 不足，需要至少 ${props.requiredDeductionQty}`)
     return

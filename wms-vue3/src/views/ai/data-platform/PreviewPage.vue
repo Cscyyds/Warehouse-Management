@@ -4,6 +4,7 @@ import { useRoute, useRouter } from 'vue-router'
 import * as api from './pipelineApi'
 import type { Preview, ProcessResult } from './pipelineApi'
 import type { Chunk } from './processing'
+import type { ParentSummary } from './hierarchy'
 import ChunkInspection from './ChunkInspection.vue'
 import ContentTypeDialog from './ContentTypeDialog.vue'
 import './style.css'
@@ -23,6 +24,8 @@ const preparedView = ref(false)
 const typeDialogOpen = ref(false)
 const indexedContentType = ref('')
 const baseChunks = ref<Chunk[]>([])
+const products = ref<NonNullable<ProcessResult['products']>>([]), productReport = ref<ProcessResult['product_report']>(null)
+const parents = ref<ParentSummary[]>([]), inspectionJobId = ref<string>(), previewExpired = ref('')
 let disposed = false
 const controller = new AbortController()
 let imageRequest = 0
@@ -33,14 +36,14 @@ const blockPages = computed(() => Math.max(1, Math.ceil(totalBlocks.value / bloc
 const imagePages = computed(() => Math.max(1, Math.ceil(totalImages.value / imageSize)))
 const chunks = computed(() => actualChunks.value || baseChunks.value)
 const contentTypeNames: Record<string, string> = { product: '产品资料', faq: '问答', manual: '安装说明', policy: '制度条款', generic: '通用资料' }
-const routeNames: Record<string, string> = { native: '原生文字', 'native+tables': '原生文字＋表格', vlm: '页面图像识别', skipped: '已跳过' }
+const routeNames: Record<string, string> = { native: '原生文字', 'native+tables': '原生文字＋表格', vlm: '页面图像识别', ocr: '本地文字识别', skipped: '已跳过' }
 
 async function refreshTypedChunks(type: api.ContentType) {
   if (actualChunks.value && indexedContentType.value === type) return
   try {
-    const base = await api.request<{ chunks: ProcessResult['chunks']; content_type: string }>(`/documents/${docId}/chunk-preview`, {}, controller.signal)
+    const base = await api.request<{ chunks: ProcessResult['chunks']; parents?: ParentSummary[]; content_type: string }>(`/documents/${docId}/chunk-preview`, {}, controller.signal)
     if (!disposed && preview.value && !(actualChunks.value && indexedContentType.value === type)) {
-      actualChunks.value = null
+      actualChunks.value = null; inspectionJobId.value = undefined; parents.value = base.parents || []; products.value = []; productReport.value = null
       baseChunks.value = base.chunks.map(chunk => ({ ...chunk, sourceId: docId, sourceName: preview.value!.document.name }))
       preview.value.content_type = base.content_type
     }
@@ -113,12 +116,18 @@ onMounted(async () => {
       actualChunks.value = prepared.chunks.map(chunk => ({ ...chunk, sourceId: docId, sourceName: result.document.name }))
       indexedContentType.value = (prepared as ProcessResult & { content_type?: string }).content_type || ''
       preparedView.value = true
+      parents.value = prepared.parents || []; inspectionJobId.value = job.id
+      products.value = prepared.products || []; productReport.value = prepared.product_report
+      if (prepared.preview_valid === false || !prepared.hierarchy_version) previewExpired.value = prepared.preview_error || '这份待入库预览采用旧规则，请返回处理设置重新生成预览。'
     }
-    if (!preparedView.value && result.document.status === 'indexed' && result.document.process_job_id) {
+    const activeVersion = result.document.active_process_job_id || (result.document.status === 'indexed' ? result.document.process_job_id : null)
+    if (!preparedView.value && activeVersion) {
       try {
-        const processed = await api.request<ProcessResult>(`/jobs/${result.document.process_job_id}/result`, {}, controller.signal)
+        const processed = await api.request<ProcessResult>(`/jobs/${activeVersion}/result`, {}, controller.signal)
         if (!disposed) {
           indexedContentType.value = (processed as ProcessResult & { content_type?: string }).content_type || ''
+          parents.value = processed.parents || []; inspectionJobId.value = activeVersion
+          products.value = processed.products || []; productReport.value = processed.product_report
           actualChunks.value = processed.chunks.map(chunk => ({ ...chunk, sourceId: docId, sourceName: result.document.name }))
         }
       } catch { /* Parsed content remains available while an index result is unavailable. */ }
@@ -131,8 +140,9 @@ onMounted(async () => {
         const draft = JSON.parse(sessionStorage.getItem('data-platform-preview-draft') || 'null')
         if (draft?.selectedId === docId) titleIndex = draft.config?.titleIndex !== false
       } catch { /* Use the worker default. */ }
-      const base = await api.request<{ chunks: ProcessResult['chunks']; content_type: string }>(`/documents/${docId}/chunk-preview?title_index=${titleIndex}`, {}, controller.signal)
+      const base = await api.request<{ chunks: ProcessResult['chunks']; parents?: ParentSummary[]; content_type: string }>(`/documents/${docId}/chunk-preview?title_index=${titleIndex}`, {}, controller.signal)
       if (!disposed) {
+        parents.value = base.parents || []; inspectionJobId.value = undefined
         baseChunks.value = base.chunks.map(chunk => ({ ...chunk, sourceId: docId, sourceName: result.document.name }))
         result.content_type = base.content_type
       }
@@ -161,6 +171,7 @@ onBeforeUnmount(() => {
           <button type="button" class="full-preview-back" @click="back">返回处理设置 →</button>
         </section>
         <div v-if="error" class="full-preview-error" role="alert">{{ error }}</div>
+        <div v-if="previewExpired" class="full-preview-error" role="status">{{ previewExpired }} <button type="button" @click="back">返回重新生成预览</button></div>
         <p v-if="preview.image_selection" class="full-preview-note">图片资产共 {{ preview.image_selection.asset_occurrences }} 处（去重后 {{ preview.image_selection.unique_assets }} 张），图片增强将处理其中 {{ preview.image_selection.selected_unique }} 张局部配图。整页图仅供预览，扫描正文在解析阶段完成识别；不会再次整页分析。</p>
         <div v-if="!preparedView" class="full-preview-type-action"><button type="button" @click="typeDialogOpen = true">修改内容类型</button><span>已选择的类型用于当前切片预览。</span></div>
         <ContentTypeDialog v-if="typeDialogOpen" :doc-id="docId" :name="preview.document.name" @close="typeDialogOpen = false" @saved="type => { typeDialogOpen = false; refreshTypedChunks(type) }" />
@@ -183,7 +194,7 @@ onBeforeUnmount(() => {
           </div>
         </section>
         <section v-else-if="tab === 'images'" class="full-preview-list"><div class="full-preview-list-head"><h2>提取的图片</h2><span>共 {{ totalImages }} 张，按页加载</span></div><div v-if="pictures.length" class="full-preview-images"><figure v-for="picture in pictures" :key="picture.key"><img :src="picture.url" :alt="picture.label" loading="lazy" /><figcaption>{{ picture.label }}</figcaption></figure></div><p v-else class="full-preview-empty">{{ busy ? '正在加载图片…' : '没有可展示的图片。' }}</p><div v-if="totalImages" class="full-preview-pager"><button :disabled="busy || imagePage <= 1" @click="loadImages(imagePage - 1)">上一组</button><span>{{ imagePage }} / {{ imagePages }}</span><button :disabled="busy || imagePage >= imagePages" @click="loadImages(imagePage + 1)">下一组</button></div></section>
-        <ChunkInspection v-else-if="tab === 'chunks'" :chunks="chunks" :actual="actualChunks !== null" :prepared="preparedView" class="full-preview-list" />
+        <ChunkInspection v-else-if="tab === 'chunks'" :chunks="chunks" :products="products" :product-report="productReport" :parents="parents" :document-id="docId" :job-id="inspectionJobId" :actual="actualChunks !== null" :prepared="preparedView" class="full-preview-list" />
       </template>
     </main>
   </div>

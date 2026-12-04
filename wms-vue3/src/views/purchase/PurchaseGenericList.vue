@@ -291,7 +291,7 @@ import { useDocumentPdfExport } from '@/composables/useDocumentPdfExport'
 import PdfExportDialog from '@/components/PdfExportDialog.vue'
 import { formatTableDate, isTableDateField } from '@/utils/date'
 import { global_opt_width } from '@/utils/data'
-import { isRefundOnlyReturn } from '@/utils/returnRefundOnly'
+import { isRefundOnlyReturn, resolveReturnMethod } from '@/utils/returnRefundOnly'
 import { IMPORT_TEMPLATES } from '@/config/importTemplates'
 import { disableFutureOrderDate, orderDateRangeShortcuts } from '@/utils/orderDateRange'
 import { importPurchaseOrders, importSuppliers } from '@/api'
@@ -319,6 +319,7 @@ import {
   getPurchaseInboundItemList,
   getPurchaseOrderList,
   getPurchaseReturnDetail,
+  getAvailableOrderItems,
   getPurchaseReturnList,
   getPurchaseReturnItemList,
   printPurchaseOrderPdf,
@@ -989,14 +990,24 @@ function getVisibleRowActions(row: Record<string, any>) {
   // 仓库退回 / 撤销发送 / 重置创建），整体隐藏，避免下拉里出现必然 403 的入口。
   if (!canWrite.value) return []
   // 下拉项渲染在 body 层的 teleport 里，v-perm 覆盖不到，故在数据层按端点过滤
-  const actions = (scene.value.rowActions || []).filter(
+  const actions = [...(scene.value.rowActions || [])]
+  if (scene.value.showAudit && (props.type === 'order' || props.type === 'return')) {
+    const rawStatus = props.type === 'order' ? row.is_audited : row.audit_status
+    const auditStatus = rawStatus === undefined || rawStatus === null || rawStatus === '' ? undefined : Number(rawStatus)
+    if (auditStatus === 0) {
+      actions.unshift({ command: 'audit', label: '审核', endpoint: scene.value.permEndpoints?.audit })
+    } else if (auditStatus === 1) {
+      actions.unshift({ command: 'unaudit', label: '反审核', endpoint: scene.value.permEndpoints?.unaudit })
+    }
+  }
+  const permittedActions = actions.filter(
     action => !action.endpoint || permissionStore.hasUrlPerm(action.endpoint)
   )
   if (props.type === 'inbound') {
     const warehouseStatus = Number(row.warehouse_status || 0)
     const canCancelSend = Number(row.can_cancel_send || 0) === 1
 
-    return actions.filter((action) => {
+    return permittedActions.filter((action) => {
       if (action.command === 'confirmInbound') return warehouseStatus === 0
       if (action.command === 'warehouseReturn') return warehouseStatus === 1 || warehouseStatus === 2
       if (action.command === 'cancelSend') return canCancelSend
@@ -1004,7 +1015,7 @@ function getVisibleRowActions(row: Record<string, any>) {
     })
   }
   if (props.type === 'order') {
-    return actions.filter((action) => {
+    return permittedActions.filter((action) => {
       if (action.command === 'confirmPurchaseStatus') return Number(row.purchase_status || 0) === 0
       return true
     })
@@ -1013,7 +1024,7 @@ function getVisibleRowActions(row: Record<string, any>) {
     const auditStatus = Number(row.audit_status ?? 0)
     const isRecreated = Number(row.is_recreated || 0) === 1
     const returnCancelSend = Number(row.can_cancel_send || 0) === 1
-    const base = actions.filter((action) => {
+    const base = permittedActions.filter((action) => {
       if (action.command === 'cancelSend') return returnCancelSend
       return true
     })
@@ -1023,7 +1034,7 @@ function getVisibleRowActions(row: Record<string, any>) {
     }
     return base
   }
-  return actions
+  return permittedActions
 }
 
 function getLoadKey(): string {
@@ -1233,10 +1244,11 @@ async function handleImport(rows: Record<string, any>[]) {
   }
 }
 
-async function handleBatchAudit(status: string) {
+async function handleBatchAudit(status: string, rows: Record<string, any>[] = selectedRows.value) {
   // 审核按钮 → 审核通过；反审核按钮 → 反审核（订单 is_audited=1/2，退货单 audit_status=1/2）
   const idField = scene.value.idField || 'id'
-  const ids = selectedRows.value.map((row) => row[idField])
+  const ids = rows.map((row) => row[idField])
+  if (!ids.length || ids.some(id => !id)) return
 
   // 采购退货单：审核接口已收口为仅 1=审核通过 / 3=审核失败；反审核走独立 /unaudit 接口
   if (props.type === 'return') {
@@ -1268,7 +1280,7 @@ async function handleBatchAudit(status: string) {
 
   // 反审核：批量中任一订单未审核通过时整批不提交；未知状态由后端校验。
   if (status !== '已审核') {
-    const invalidOrders = selectedRows.value
+    const invalidOrders = rows
       .filter((row) => row.is_audited !== undefined && row.is_audited !== null && row.is_audited !== '' && Number(row.is_audited) !== 1)
       .map((row) => row.order_no || row[idField])
     if (invalidOrders.length > 0) {
@@ -1607,6 +1619,11 @@ async function handleBatchCancelSend() {
 }
 
 async function handleRowCommand(command: string, row: Record<string, any>) {
+  if (command === 'audit' || command === 'unaudit') {
+    if (!getVisibleRowActions(row).some(action => action.command === command)) return
+    await handleBatchAudit(command === 'audit' ? '已审核' : '未审核', [row])
+    return
+  }
   const bizId = scene.value.idField ? row[scene.value.idField] : row.id
   const warehouseStatus = Number(row.warehouse_status || 0)
   const canCancelSend = Number(row.can_cancel_send || 0) === 1
@@ -1726,6 +1743,78 @@ async function handleRowCommand(command: string, row: Record<string, any>) {
         REFUND_ONLY: '仅退款',
       }
       const rawReturnMethod = detail?.payment_method_display || detail?.payment_method || ''
+      // 重置后是新明细：保留原退货输入，使用候选接口的当前数量/退款额度重新校验。
+      const recreatedItems: Record<string, any>[] = (detail?.items || []).map((it: any) => ({
+        purchase_order_item_id: it.purchase_order_item_id,
+        purchase_order_id: it.purchase_order_id || detail?.purchase_order_id || '',
+        purchase_order_no: it.purchase_order_no || detail?.purchase_order_no || '',
+        product_id: it.product_id || '',
+        product_code: it.product_code || '',
+        product_name: it.product_name || '',
+        category_name: it.category_name || '',
+        specification: it.specification || '',
+        color: it.color || '',
+        unit_name: it.unit_name || '',
+        purchase_price: it.purchase_price || '',
+        return_price: it.return_price || '',
+        return_qty: it.return_qty ?? it.planned_return_qty ?? '',
+        remark: it.remark || ''
+        }))
+      const unmatched = new Set<string>(recreatedItems.map(item => String(item.purchase_order_item_id || '').trim()).filter(Boolean))
+      const currentItems = new Map<string, Record<string, any>>()
+      if (unmatched.size) {
+        const returnMethod = resolveReturnMethod(rawReturnMethod)
+        if (!detail?.supplier_id || !returnMethod) {
+          showErrorDialog('源退货单缺少供应商或有效退货方式，无法查询当前可退明细')
+          return
+        }
+        try {
+          let page = 1, pageSize = 100, collectedOrders = 0
+          while (unmatched.size) {
+            if (page > 200) throw new Error('可退明细分页超出查询范围')
+            // 不限定 return_type，避免漏掉月结采购明细。列表分页单位是父级采购订单。
+            const response = await getAvailableOrderItems({
+              supplier_id: detail.supplier_id, return_method: returnMethod, page, page_size: pageSize,
+            })
+            const groups = response.data?.items as unknown as Record<string, any>[]
+            if (!Array.isArray(groups)) throw new Error('可退明细响应格式不完整')
+            pageSize = effectivePageSize(response.data.page_size, pageSize)
+            for (const group of groups) {
+              const children = Array.isArray(group.children) ? group.children : [group]
+              for (const child of children) {
+                const id = String(child.purchase_order_item_id || '').trim()
+                if (!unmatched.has(id)) continue
+                const fields: Record<string, any> = {}
+                for (const key of ['remaining', 'received_available', 'pending_receipt_qty', 'exception_qty',
+                  'qty', 'received_qty', 'returned_qty', 'pending_return_qty', 'remaining_refund_only_amount']) {
+                  fields[key] = child[key]
+                }
+                // 仅退款额度挂在父级订单上；保留0值，不混入候选的单价/退货数量。
+                for (const key of ['use_prepayment_amount', 'use_gift_amount', 'remaining_refundable_balance',
+                  'remaining_refundable_prepayment', 'remaining_refundable_gift', 'remaining_refundable_total']) {
+                  fields[key] = group[key] ?? child[key]
+                }
+                currentItems.set(id, fields)
+                unmatched.delete(id)
+              }
+            }
+            collectedOrders += groups.length
+            if (!groups.length || collectedOrders >= Number(response.data.total)) break
+            page++
+          }
+        } catch (error: any) {
+          if (!error?.__handledMessage && error?.response?.status !== 403) showErrorDialog('获取当前可退明细失败，请重试重置创建')
+          return
+        }
+        for (const item of recreatedItems) {
+          Object.assign(item, currentItems.get(String(item.purchase_order_item_id || '').trim()) || {})
+        }
+        if (unmatched.size) {
+          const names = recreatedItems.filter(item => unmatched.has(String(item.purchase_order_item_id || '').trim()))
+            .map(item => item.product_name || item.purchase_order_item_id)
+          ElMessage.warning(`以下源明细未在当前可退列表中找到，已保留原行，请重新选择或删除后再保存：${names.join('、')}`)
+        }
+      }
       sessionStorage.setItem(`presetData:${scene.value.addType}`, JSON.stringify({
         __recreateSource: {
           source_doc_id: bizId,
@@ -1739,22 +1828,7 @@ async function handleRowCommand(command: string, row: Record<string, any>) {
         remark: detail?.remark || '',
         // 说明：退款信息（is_refund_prepayment/refund_prepayment_amount/is_refund_gift_amount/refund_gift_amount）
         // 已随后端改造从前端表单移除（改由退货明细与其他付款单侧管理），此处不再预填。
-        items: (detail?.items || []).map((it: any) => ({
-          purchase_order_item_id: it.purchase_order_item_id,
-          purchase_order_id: it.purchase_order_id || detail?.purchase_order_id || '',
-          purchase_order_no: it.purchase_order_no || detail?.purchase_order_no || '',
-          product_id: it.product_id || '',
-          product_code: it.product_code || '',
-          product_name: it.product_name || '',
-          category_name: it.category_name || '',
-          specification: it.specification || '',
-          color: it.color || '',
-          unit_name: it.unit_name || '',
-          purchase_price: it.purchase_price || '',
-          return_price: it.return_price || '',
-          return_qty: it.return_qty ?? it.planned_return_qty ?? '',
-          remark: it.remark || ''
-        }))
+        items: recreatedItems
       }))
       router.push({ path: '/common/add', query: { type: scene.value.addType, recreate: '1' } })
       return

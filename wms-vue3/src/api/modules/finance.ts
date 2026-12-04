@@ -683,8 +683,8 @@ export function getUnpaidOrdersForSupplier(params: UnpaidOrderQueryParams): Prom
 }
 
 // --- 接口H2：可付款采购订单搜索 ---
-export function searchUnpaidOrdersForSupplier(params: UnpaidOrderSearchParams): Promise<ApiResponse<{ list: UnpaidOrderListItem[]; total: number; page: number; page_size: number }>> {
-  return get('/api/v1/tenant-finance/purchase-orders/unpaid-for-supplier/search', params as unknown as Record<string, unknown>)
+export function searchUnpaidOrdersForSupplier(params: UnpaidOrderSearchParams, config?: RequestConfig): Promise<ApiResponse<{ list: UnpaidOrderListItem[]; total: number; page: number; page_size: number }>> {
+  return get('/api/v1/tenant-finance/purchase-orders/unpaid-for-supplier/search', params as unknown as Record<string, unknown>, config)
 }
 
 // ==================== 可收款销售订单（模块F：F2/F4） ====================

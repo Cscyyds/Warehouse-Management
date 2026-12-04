@@ -67,7 +67,12 @@
         </el-table-column>
         <el-table-column class-name="wms-table-actions" label="操作" :width="Math.max(300, Number(global_opt_width) || 0)" fixed="right" align="center">
           <template #default="{ row }">
-            <TableRowActions><el-button v-perm="'GET /api/v1/tenant-reconciliation/detail'" link type="primary" size="small" @click="showDetail(row)">查看</el-button></TableRowActions>
+            <TableRowActions>
+              <el-button v-perm="'GET /api/v1/tenant-reconciliation/detail'" link type="primary" size="small" @click="showDetail(row)">查看</el-button>
+              <el-button v-if="canAudit(row, 1)" v-perm="'POST /api/v1/tenant-reconciliation/audit'" data-wms-overflow="true" link type="success" size="small" :disabled="auditBusy" @click="handleAudit(row, 1)">审核</el-button>
+              <el-button v-if="canAudit(row, 2)" v-perm="'POST /api/v1/tenant-reconciliation/unaudit'" data-wms-overflow="true" link type="warning" size="small" :disabled="auditBusy" @click="handleAudit(row, 2)">反审核</el-button>
+              <el-button v-if="canAudit(row, 0)" v-perm="'POST /api/v1/tenant-reconciliation/audit'" data-wms-overflow="true" link type="info" size="small" :disabled="auditBusy" @click="handleAudit(row, 0)">重置</el-button>
+            </TableRowActions>
           </template>
         </el-table-column>
       </el-table>
@@ -92,7 +97,9 @@
 import { onSearchEnter } from '@/utils/searchEnter'
 import { ref, reactive, onMounted } from 'vue'
 import { Plus } from '@element-plus/icons-vue'
-import { getPurchaseReconciliationList } from '@/api'
+import { getPurchaseReconciliationList, auditPurchaseReconciliation, unauditPurchaseReconciliation, type PurchaseReconciliationItem } from '@/api'
+import { ElMessage } from 'element-plus'
+import { confirmAction } from '@/utils/actionDialog'
 import ListTemplate from '@/views/common/ListTemplate.vue'
 import { useTableSkeleton } from '@/composables/useTableSkeleton'
 import { createAmountSummary } from '@/composables/useTableSummary'
@@ -110,6 +117,7 @@ const pagination = reactive({ page: 1, pageSize: 20, total: 0 })
 const createDialogVisible = ref(false)
 const detailDialogVisible = ref(false)
 const currentReconciliationId = ref('')
+const auditBusy = ref(false)
 
 const getSummaries = createAmountSummary(['reconciliation_amount', 'discount_amount', 'deduction_amount', 'receivable_amount'])
 
@@ -164,6 +172,32 @@ function showCreateDialog() { createDialogVisible.value = true }
 function showDetail(row: any) {
   currentReconciliationId.value = row.reconciliation_id
   detailDialogVisible.value = true
+}
+
+function canAudit(row: PurchaseReconciliationItem, target: 0 | 1 | 2): boolean {
+  if (row.audit_status == null || String(row.audit_status).trim() === '') return false
+  const status = Number(row.audit_status)
+  return target === 0 ? status === 2 || status === 3 : target === 1 ? status === 0 : status === 1
+}
+
+async function handleAudit(row: PurchaseReconciliationItem, target: 0 | 1 | 2) {
+  if (auditBusy.value || !row.reconciliation_id || !canAudit(row, target)) return
+  const action = { 0: '重置', 1: '审核', 2: '反审核' }[target]
+  auditBusy.value = true
+  try {
+    await confirmAction(`确认${action}采购对账单 ${row.reconciliation_no}？`, action, { type: 'warning' })
+    if (target === 2) {
+      await unauditPurchaseReconciliation(row.reconciliation_id)
+    } else {
+      await auditPurchaseReconciliation(row.reconciliation_id, target)
+    }
+    ElMessage.success(`${action}成功`)
+    await loadData()
+  } catch {
+    // 取消操作无需提示；请求失败由请求层展示后端错误。
+  } finally {
+    auditBusy.value = false
+  }
 }
 
 onMounted(() => { loadData() })
