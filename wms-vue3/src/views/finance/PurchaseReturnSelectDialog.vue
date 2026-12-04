@@ -48,6 +48,7 @@
             <template #default="{ row }">{{ row.purchase_order_no || '-' }}</template>
           </el-table-column>
           <el-table-column prop="supplier_name" label="供应商" min-width="140" show-overflow-tooltip />
+          <el-table-column prop="return_method_display" label="退货方式" width="100" show-overflow-tooltip />
           <el-table-column prop="return_amount" label="退货金额" width="110" align="right" show-overflow-tooltip />
           <el-table-column v-if="isRefundable" prop="remaining_refundable_total" label="总待退金额" width="120" align="right" show-overflow-tooltip>
             <template #default="{ row }">{{ row.remaining_refundable_total ?? '-' }}</template>

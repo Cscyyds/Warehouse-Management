@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { refundCents, refundMoney, splitRefund, otherPaymentRefundPreview, selectOtherPaymentRefund, otherPaymentEditData, otherReceiptRefundPreview } from './otherPaymentRefund.ts'
+import { refundCents, refundMoney, splitRefund, otherPaymentRefundPreview, selectOtherPaymentRefund, otherPaymentEditData, otherReceiptEditData, otherReceiptRefundPreview } from './otherPaymentRefund.ts'
 const base = () => ({ payment_type: 'SALES_REFUND', sales_return_id: 'sr', _refund_source_id: 'sr',
   remaining_refundable_balance: '698.00', remaining_refundable_prepayment: '0.00', remaining_refundable_gift: '102.00', remaining_refundable_total: '800.00', actual_payment_amount: '100.00' })
 test('按后端最大余数法预览，保持分项和总额及上限', () => {
@@ -125,6 +125,38 @@ test('采购新增在改总额、清空、更换和缺失额度时重算或清�
   }
   assert.ok(otherReceiptRefundPreview({ ...data, _receipt_refund_selection: { ...data._receipt_refund_selection, remaining_refundable_total: '900.00' } }).error)
 })
+test('采购退款编辑把余额、预存款、赠送还原为总额，非退款类型保持原值', async () => {
+  const edit = otherReceiptEditData({ receipt_type: 'PURCHASE_REFUND', actual_receipt_amount: '349.00', actual_refund_prepayment: '0.00', actual_refund_gift_amount: '51.00' })
+  assert.equal(edit.actual_receipt_amount, '400.00')
+  const normal = { receipt_type: 'SUPPLIER_RECEIPT', actual_receipt_amount: '12.00' }
+  assert.equal(otherReceiptEditData(normal), normal)
+  const load = evaluate('loadDetail', { otherReceiptEditData, normalizeUploadDetailFiles: () => ({}), paymentMethodLabel: v => v,
+    getOtherReceiptDetail: async () => ({ data: { receipt_type: 'PURCHASE_REFUND', actual_receipt_amount: '349.00', actual_refund_prepayment: '0.00', actual_refund_gift_amount: '51.00', purchase_return_no: 'PR-1' } }) }, receiptScene)
+  const data = await load('or1')
+  assert.equal(data.actual_receipt_amount, '400.00')
+  assert.equal(data.purchase_return_id_label, 'PR-1')
+})
+
+test('退款银行账户必填仅在未来退余额大于0时显示', () => {
+  function requiredMark(selectedScene, fieldKey) {
+    const tabs = selectedScene.properties.find(p => p.name?.getText(ast) === 'tabs').initializer
+    const fields = tabs.elements[0].properties.find(p => p.name?.getText(ast) === 'fields').initializer
+    const field = fields.elements.find(item => ts.isObjectLiteralExpression(item) && item.properties.some(p =>
+      p.name?.getText(ast) === 'key' && p.initializer?.getText(ast) === `'${fieldKey}'`))
+    const mark = field.properties.find(p => p.name?.getText(ast) === 'requiredMark').initializer
+    const js = ts.transpileModule(`return (${mark.getText(ast)})`, { compilerOptions: { target: ts.ScriptTarget.ES2022 } }).outputText
+    return new Function(js)()
+  }
+  const receiptMark = requiredMark(receiptScene, 'bank_account_id')
+  assert.equal(receiptMark({ collection_method: '银行转账', _refund_balance_amount: '0.00' }), false)
+  assert.equal(receiptMark({ collection_method: '银行转账', _refund_balance_amount: '0' }), false)
+  assert.equal(receiptMark({ collection_method: '银行转账', _refund_balance_amount: '0.01' }), true)
+  assert.equal(receiptMark({ collection_method: '现金', _refund_balance_amount: '0.01' }), false)
+  const paymentMark = requiredMark(scene, 'bank_account_id')
+  assert.equal(paymentMark({ payment_method: 'TRANSFER', _refund_balance_amount: '0.00' }), false)
+  assert.equal(paymentMark({ payment_method: 'TRANSFER', _refund_balance_amount: '0.01' }), true)
+})
+
 test('实际采购退款新增只传总额，预览字段不提交，超额和快照合计异常阻止提交', async () => {
   let payload
   const submit = evaluate('submitCreate', { otherReceiptRefundPreview, formatDate: v => v, createOtherReceipt: async data => { payload = data } }, receiptScene)

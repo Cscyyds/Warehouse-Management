@@ -950,6 +950,7 @@ export interface AvailableOrderItem {
   specification: string
   color: string
   unit_id: string
+  unit_name: string
   purchase_price: string
   qty: string
   received_qty: string
@@ -959,6 +960,15 @@ export interface AvailableOrderItem {
   exception_qty: string
   remaining: string
   received_available?: string | number // 公式中的已入库可用量，不可用累计 received_qty 替代
+  /** 仅退款模式：本行还能退款的毛额上限。 */
+  remaining_refund_only_amount?: string
+  /** 仅退款模式：所属订单的可退资源与总额，列表接口可能挂在父级订单上。 */
+  use_prepayment_amount?: string
+  use_gift_amount?: string
+  remaining_refundable_balance?: string
+  remaining_refundable_prepayment?: string
+  remaining_refundable_gift?: string
+  remaining_refundable_total?: string
 }
 
 /** 接口7响应 */
@@ -1027,7 +1037,8 @@ export interface DeductionRecordsResponse {
 // --- 接口7：查询供应商下可退货的采购明细 ---
 export function getAvailableOrderItems(params: {
   supplier_id: string
-  return_type: string
+  return_type?: string
+  return_method: 'RETURN_AND_REFUND' | 'RETURN_ONLY' | 'REFUND_ONLY'
   page?: number
   page_size?: number
   sort_by?: string
@@ -1039,7 +1050,8 @@ export function getAvailableOrderItems(params: {
 // --- 接口7搜索 ---
 export function searchAvailableOrderItems(params: {
   supplier_id: string
-  return_type: string
+  return_type?: string
+  return_method: 'RETURN_AND_REFUND' | 'RETURN_ONLY' | 'REFUND_ONLY'
   search_field: string
   search_value: string
   page?: number

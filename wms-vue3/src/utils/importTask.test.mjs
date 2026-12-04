@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { IMPORT_STATUS_LABELS, importProgress, importProgressText, importStatusType, importSheets, importErrorPage, importRequestError, importFileUrl, importResultStats, importSuccessText, isImportTaskFinished } from './importTask.ts'
+import { IMPORT_STATUS_LABELS, importProgress, importProgressText, importStatusType, importSheets, importErrorPage, importRequestError, importFileUrl, importResultStats, importSuccessText, isImportTaskFinished, importTaskErrorMessage } from './importTask.ts'
 
 const task = { status: 'VALIDATING', total_count: 100, processed_count: 100, success_count: 0, error_count: 2 }
 
@@ -93,4 +93,19 @@ test('状态终态优先，系统错误不凭状态承诺回滚', () => {
 
 test('上传界面保留后端具体限制，不以通用操作失败覆盖', () => {
   assert.equal(importRequestError({ response: { data: { message: '操作失败', data: { message: '无权修改销售价格' } } } }), '无权修改销售价格')
+})
+
+test('异步导入错误消息中的单位长度阻断格式化为中文明细', () => {
+  const message = "批量更新失败，已回滚全部数据。异常原因：409: {'error_code': 'UNIT_LENGTH_REFERENCE_IN_FLIGHT', 'message': '本次导入未执行', 'blockers': {'total': 1, 'truncated': False, 'items': [{'document_name': '采购订单', 'document_no': 'PO001', 'product_code': 'P001', 'product_name': '产品A', 'raw_length': '2.5', 'warehouse_status_name': '未发送仓库'}]}, 'next_action': '请先处理在途单据。'}"
+  const result = importTaskErrorMessage(message)
+  assert.match(result, /本次导入未执行/)
+  assert.match(result, /【采购订单】PO001/)
+  assert.match(result, /长度原文 2.5/)
+  assert.match(result, /请先处理在途单据/)
+  assert.doesNotMatch(result, /error_code|document_no|raw_length/)
+})
+
+test('普通异步任务错误保持原文', () => {
+  assert.equal(importTaskErrorMessage('普通失败原因'), '普通失败原因')
+  assert.equal(importTaskErrorMessage(null), '')
 })

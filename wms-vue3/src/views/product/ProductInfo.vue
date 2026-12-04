@@ -37,10 +37,11 @@
       </el-form>
     </template>
     <template #actions>
-      <WarehouseImportActions :types="['product-position-bind']" @success="handleImportSuccess" />
+      <WarehouseImportActions ref="positionImportRef" hide-actions :types="['product-position-bind']" @success="handleImportSuccess" />
       <el-button v-perm="'POST /api/v1/tenant-products/import'" @click="openImport('upload')"><el-icon><Upload /></el-icon>批量导入</el-button>
-      <el-dropdown v-if="canBatchTools" trigger="click" @command="openRecord">
+      <el-dropdown v-if="canBatchTools || canPositionRecords" trigger="click" @command="openRecord">
         <el-button>导入记录 ▾</el-button><template #dropdown><el-dropdown-menu>
+          <el-dropdown-item v-if="canPositionRecords" command="product-position-bind">位置绑定记录</el-dropdown-item>
           <el-dropdown-item command="product" :disabled="!permission.hasUrlPerm('GET /api/v1/import-tasks/product/list')">产品创建记录</el-dropdown-item>
           <el-dropdown-item command="product-update" :disabled="!batchAllowed || !permission.hasUrlPerm('GET /api/v1/import-tasks/product-update/list')">资料更新记录</el-dropdown-item>
           <el-dropdown-item command="product-supplier" :disabled="!batchAllowed || !permission.hasUrlPerm('GET /api/v1/import-tasks/product-supplier/list')">供应商维护记录</el-dropdown-item>
@@ -50,15 +51,23 @@
       <el-button v-else v-perm="'GET /api/v1/import-tasks/product/list'" @click="openImport('records')">导入记录</el-button>
       <el-button :disabled="!selectedProducts.length" @click="openProductPrint('product')"><el-icon><Printer /></el-icon>产品标签打印</el-button>
       <el-button :disabled="selectedProducts.length !== 1" @click="openProductPrint('noDocInbound')"><el-icon><Printer /></el-icon>打印无单据入库条码</el-button>
-      <el-tooltip v-if="canBatchTools" :disabled="batchAllowed" :content="batchReason" placement="top"><span><el-dropdown :disabled="!batchAllowed" trigger="click" @command="(kind: MaintenanceKind) => openMaintenance(kind, 'upload')"><el-button :disabled="!batchAllowed">批量维护 ▾</el-button><template #dropdown><el-dropdown-menu><el-dropdown-item command="product-update">产品资料批量更新</el-dropdown-item><el-dropdown-item command="product-supplier">产品供应商批量维护</el-dropdown-item><el-dropdown-item command="product-sale-price">客户定价批量维护</el-dropdown-item></el-dropdown-menu></template></el-dropdown></span></el-tooltip>
-      <el-dropdown v-if="batchToolsEnabled && (canExportData || canExportPositions)" :disabled="exporting" trigger="click" @command="handleExport">
+      <el-tooltip v-if="canBatchTools || canPositionBind" :disabled="batchAllowed || canPositionBind" :content="batchReason" placement="top">
+        <span><el-dropdown :disabled="!batchAllowed && !canPositionBind" trigger="click" @command="openBatchMaintenance">
+          <el-button :disabled="!batchAllowed && !canPositionBind">批量维护 ▾</el-button>
+          <template #dropdown><el-dropdown-menu>
+            <el-dropdown-item v-if="canPositionBind" command="product-position-bind">产品批量绑定位置</el-dropdown-item>
+            <el-dropdown-item v-if="canBatchTools" :disabled="!batchAllowed" command="product-update">产品资料批量更新</el-dropdown-item>
+            <el-dropdown-item v-if="canBatchTools" :disabled="!batchAllowed" command="product-supplier">产品供应商批量维护</el-dropdown-item>
+            <el-dropdown-item v-if="canBatchTools" :disabled="!batchAllowed" command="product-sale-price">客户定价批量维护</el-dropdown-item>
+          </el-dropdown-menu></template>
+        </el-dropdown></span>
+      </el-tooltip>
+      <el-dropdown v-if="batchToolsEnabled && canExportData" :disabled="exporting" trigger="click" @command="handleExport">
         <el-button :loading="exporting">{{ exporting ? '正在生成文件…' : '导出 ▾' }}</el-button>
         <template #dropdown>
           <el-dropdown-menu>
             <el-dropdown-item v-if="canExportData" command="selected-data" :disabled="!selectedProducts.length">导出选中资料</el-dropdown-item>
             <el-dropdown-item v-if="canExportData" command="all-data">导出全部资料</el-dropdown-item>
-            <el-dropdown-item v-if="canExportPositions" command="selected-positions" :disabled="!selectedProducts.length">导出选中位置</el-dropdown-item>
-            <el-dropdown-item v-if="canExportPositions" command="all-positions">导出全部位置</el-dropdown-item>
           </el-dropdown-menu>
         </template>
       </el-dropdown>
@@ -165,7 +174,7 @@ import WarehouseImportActions from '@/views/common/WarehouseImportActions.vue'
 import { useTableSort } from '@/composables/useTableSort'
 import ProductDeletePreviewDialog from './ProductDeletePreviewDialog.vue'
 import ProductRelationImportDialog from './ProductRelationImportDialog.vue'
-import { importProductUpdates } from '@/api/modules/batchImport'
+import { IMPORT_TASK_APIS, importProductUpdates } from '@/api/modules/batchImport'
 import { exportProductData, type ProductRelationKind } from '@/api/modules/productBatch'
 import { usePermissionStore } from '@/stores/permission'
 import { useSensitiveFieldStore } from '@/stores/sensitiveField'
@@ -216,11 +225,14 @@ const permission = usePermissionStore(), sensitiveStore = useSensitiveFieldStore
 const pageSession = localStorage.getItem('token')
 const productListInterface = computed(() => searchForm.product_name.trim() || searchForm.product_code.trim() || searchForm.item_no.trim() || searchForm.supplier_name.trim() || searchForm.product_status || !searchForm.category_id ? '/tenant-products/search' : '/tenant-products/list')
 const productFields = useSensitiveFields({ interfacePath: () => productListInterface.value })
+const positionImportRef = ref<InstanceType<typeof WarehouseImportActions>>()
+const canPositionBind = computed(() => permission.hasUrlPerm(`POST ${IMPORT_TASK_APIS['product-position-bind'].submit}`))
+const canPositionRecords = computed(() => permission.hasUrlPerm(`GET ${IMPORT_TASK_APIS['product-position-bind'].list}`))
+
 type MaintenanceKind = 'product-update' | ProductRelationKind
 const batchToolsEnabled = import.meta.env.VITE_PRODUCT_BATCH_TOOLS_ENABLED === 'true'
 const canBatchTools = computed(() => permission.hasUrlPerm('POST /api/v1/tenant-products/update/import'))
 const canExportData = computed(() => permission.hasUrlPerm('POST /api/v1/tenant-products/export'))
-const canExportPositions = computed(() => permission.hasUrlPerm('POST /api/v1/tenant-products/positions/export'))
 const accessAllowed = ref(false), accessChecking = ref(false), accessMessage = ref('正在核对字段权限')
 const batchAllowed = computed(() => batchToolsEnabled && accessAllowed.value)
 const batchReason = computed(() => batchToolsEnabled ? accessMessage.value : '批量维护与导出暂未开放，请联系管理员')
@@ -248,17 +260,25 @@ async function openMaintenance(kind: MaintenanceKind, tab: 'upload' | 'records')
   if (kind === 'product-update') updateDialogVisible.value = true
   else { relationKind.value = kind; relationDialogVisible.value = true }
 }
-function openRecord(kind: 'product' | MaintenanceKind) { if (kind === 'product') openImport('records'); else void openMaintenance(kind, 'records') }
+function openBatchMaintenance(kind: MaintenanceKind | 'product-position-bind') {
+  if (kind === 'product-position-bind') positionImportRef.value?.open(kind, 'upload')
+  else void openMaintenance(kind, 'upload')
+}
+function openRecord(kind: 'product' | MaintenanceKind | 'product-position-bind') {
+  if (kind === 'product-position-bind') positionImportRef.value?.open(kind, 'records')
+  else if (kind === 'product') openImport('records')
+  else void openMaintenance(kind, 'records')
+}
 async function handleExport(command: string) {
   if (exporting.value) return
-  const all = command.startsWith('all-'), positions = command.endsWith('-positions')
+  const all = command.startsWith('all-')
   const ids = all ? undefined : selectedProducts.value.map(product => product.product_id)
   if (!all && !ids?.length) { ElMessage.warning('请先勾选需要导出的产品'); return }
   exporting.value = true
   try {
-    if (!batchToolsEnabled || !(positions ? canExportPositions.value : canExportData.value)) return
-    if (all) await confirmAction('将导出本租户全部产品，不仅是当前筛选结果。位置导出中，没有位置记录的产品不会产生数据行。', '确认全量导出', { type: 'warning', confirmButtonText: '导出全部', cancelButtonText: '取消' })
-    await downloadXlsx({ request: () => exportProductData(ids, positions), fileName: positions ? '产品位置导出.xlsx' : '产品资料导出.xlsx' })
+    if (!batchToolsEnabled || !canExportData.value) return
+    if (all) await confirmAction('将导出本租户全部产品，不仅是当前筛选结果。', '确认全量导出', { type: 'warning', confirmButtonText: '导出全部', cancelButtonText: '取消' })
+    await downloadXlsx({ request: () => exportProductData(ids), fileName: '产品资料导出.xlsx' })
   } catch { /* 取消不提交；下载模块已提示实际错误。 */ }
   finally { exporting.value = false }
 }

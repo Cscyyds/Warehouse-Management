@@ -51,7 +51,7 @@
       <el-button v-perm="'POST /api/v1/tenant-sales-returns/create'" type="primary" @click="handleAdd"><el-icon><Plus /></el-icon>新增</el-button>
       <el-button v-perm="'POST /api/v1/tenant-sales-returns/audit'" :disabled="selectedRows.length === 0" @click="handleBatchAudit(1)"><el-icon><Check /></el-icon>审核</el-button>
       <el-button v-perm="'POST /api/v1/tenant-sales-returns/unaudit'" :disabled="selectedRows.length === 0" @click="handleBatchAudit(2)"><el-icon><Back /></el-icon>反审核</el-button>
-      <el-button v-perm="'POST /api/v1/tenant-sales-returns/warehouse/status/update'" :disabled="selectedRows.length === 0" @click="handleBatchSendWarehouse"><el-icon><Van /></el-icon>发送仓库</el-button>
+      <el-button v-perm="'POST /api/v1/tenant-sales-returns/warehouse/status/update'" :disabled="selectedRows.length === 0 || selectedRows.every(r => r.return_method === 'REFUND_ONLY')" @click="handleBatchSendWarehouse"><el-icon><Van /></el-icon>发送仓库</el-button>
       <el-button v-perm="'POST /api/v1/tenant-sales-returns/warehouse/cancel-send'" :disabled="selectedRows.length === 0" @click="handleBatchCancelSend"><el-icon><Back /></el-icon>撤销发送</el-button>
     </template>
     <template #table>
@@ -122,7 +122,7 @@
             <el-button v-perm="'POST /api/v1/tenant-sales-returns/update'" link type="primary" size="small" @click="handleEdit(row)">编辑</el-button>
             <el-button v-if="row.audit_status === 0" v-perm="'POST /api/v1/tenant-sales-returns/audit'" link type="success" size="small" @click="handleAudit(row, 1)">审核</el-button>
             <el-button v-if="row.audit_status === 1" v-perm="'POST /api/v1/tenant-sales-returns/unaudit'" link type="warning" size="small" @click="handleAudit(row, 2)">反审核</el-button>
-            <el-button v-if="row.audit_status === 1 && row.warehouse_status === 0" v-perm="'POST /api/v1/tenant-sales-returns/warehouse/status/update'" link type="primary" size="small" @click="handleSendWarehouse(row)">发送仓库</el-button>
+            <el-button v-if="row.audit_status === 1 && row.warehouse_status === 0 && row.return_method !== 'REFUND_ONLY'" v-perm="'POST /api/v1/tenant-sales-returns/warehouse/status/update'" link type="primary" size="small" @click="handleSendWarehouse(row)">发送仓库</el-button>
             <el-button v-if="row.can_cancel_send === 1" v-perm="'POST /api/v1/tenant-sales-returns/warehouse/cancel-send'" link type="warning" size="small" @click="handleCancelSend(row)">撤销发送</el-button>
             <!-- 删除按钮始终显示，不可删除的行由 handleDelete 点击时提示具体原因 -->
             <el-button v-perm="'POST /api/v1/tenant-sales-returns/delete'" link type="danger" size="small" @click="handleDelete(row)">删除</el-button>
@@ -386,6 +386,10 @@ async function handleAudit(row: SalesReturnListItem, targetStatus: 1 | 2) {
 }
 
 async function handleSendWarehouse(row: SalesReturnListItem) {
+  if (row.return_method === 'REFUND_ONLY') {
+    ElMessage.warning('仅退款退货单禁止发送仓库')
+    return
+  }
   try {
     await confirmAction(`确认将退货单「${row.return_no}」发送仓库？`, '发送确认', { type: 'warning' })
     await sendSalesReturnToWarehouseV2([row.sales_return_id])
@@ -404,6 +408,11 @@ async function handleCancelSend(row: SalesReturnListItem) {
 }
 
 async function handleBatchSendWarehouse() {
+  const refundOnly = selectedRows.value.filter(r => r.return_method === 'REFUND_ONLY')
+  if (refundOnly.length > 0) {
+    ElMessage.warning(`仅退款退货单禁止发送仓库：${refundOnly.map(r => r.return_no).join('、')}`)
+    return
+  }
   try {
     await confirmAction(`确认将选中的 ${selectedRows.value.length} 条退货单发送仓库？`, '批量发送确认', { type: 'warning' })
     const ids = selectedRows.value.map(r => r.sales_return_id)

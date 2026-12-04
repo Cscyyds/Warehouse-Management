@@ -91,8 +91,8 @@ function prependErrorContext(message: string, config?: RequestConfig): string {
 }
 
 /** 统一用纯文本错误窗口展示，不将服务器文案作为 HTML。 */
-function showError(message: string, fields: string[] = [], statusCode?: number): void {
-  showErrorDialog(message, { fields, statusCode })
+function showError(message: string, fields: string[] = [], statusCode?: number, details: string[] = [], detailLimit?: number): void {
+  showErrorDialog(message, { fields, statusCode, details, detailLimit })
 }
 
 service.interceptors.request.use(
@@ -120,7 +120,7 @@ service.interceptors.response.use(
       const silent = (response.config as RequestConfig)?.silent
       // silent 时不弹全局错误窗口，由调用方（如弹窗）自行展示错误
       if (!silent) {
-        showError(errMsg || '请求失败', normalized.blockedFields, res.code ?? response.status)
+        showError(errMsg || '请求失败', normalized.blockedFields, res.code ?? response.status, normalized.validationErrors, normalized.detailLimit)
       }
       // Error.message 保留纯文本（去掉 <br/> 等 HTML），供 catch 中非 ElMessage 场景（如文本插值）使用
       const handledError: HandledRequestError = new Error(errMsg)
@@ -181,7 +181,7 @@ service.interceptors.response.use(
         : normalizeApiError(resData, error.message || '网络错误')
       const errMsg = safeErrorText(prependErrorContext(normalized.message, error.config as RequestConfig | undefined), error.response?.status)
       const silent = (error.config as RequestConfig | undefined)?.silent
-      if (!silent) showError(errMsg, normalized.blockedFields, error.response?.status)
+      if (!silent) showError(errMsg, normalized.blockedFields, error.response?.status, normalized.validationErrors, normalized.detailLimit)
       error.message = errMsg
       ;(error as HandledRequestError).blockedFields = normalized.blockedFields
       ;(error as HandledRequestError).validationErrors = normalized.validationErrors

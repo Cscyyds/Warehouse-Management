@@ -9,6 +9,7 @@
     <el-form :model="filter" inline size="small" class="filter-form">
       <el-form-item label="结算类型">
         <el-select v-model="filter.returnType" style="width:150px" @change="handleReturnTypeChange">
+          <el-option label="全部" value="" />
           <el-option label="非月结" value="其他" />
           <el-option label="月结" value="月结" />
         </el-select>
@@ -61,14 +62,13 @@
       </el-table-column>
       <el-table-column prop="purchase_price" label="采购单价" show-overflow-tooltip width="100" align="right" />
       <el-table-column prop="remaining" label="可退总量" show-overflow-tooltip width="90" align="right" />
-      <el-table-column prop="received_available" label="已入库可用量" width="120" align="right">
-        <template #default="{ row }">{{ row.received_available ?? '—' }}</template>
-      </el-table-column>
-      <el-table-column label="退货单价" width="130" align="center">
+      <el-table-column v-if="isRefundOnly" prop="remaining_refund_only_amount" label="可退款金额" width="120" align="right" />
+      <el-table-column :label="isRefundOnly ? '退款金额' : '退货单价'" width="130" align="center">
         <template #default="{ row }">
           <el-input-number
             v-model="returnPriceMap[row.purchase_order_item_id]"
             :min="0.01"
+            :max="isRefundOnly ? Number(row.remaining_refund_only_amount) : undefined"
             :precision="2"
             size="small"
             controls-position="right"
@@ -81,7 +81,9 @@
         <template #default="{ row }">
           <el-input-number
             v-model="returnQtyMap[row.purchase_order_item_id]"
-            :min="0.0001"
+            :min="isRefundOnly ? 0 : 0.0001"
+            :max="isRefundOnly ? 0 : undefined"
+            :disabled="isRefundOnly"
             :precision="4"
             size="small"
             controls-position="right"
@@ -116,7 +118,7 @@
 
 <script setup lang="ts">
 import { onSearchEnter } from '@/utils/searchEnter'
-import { ref, reactive } from 'vue'
+import { ref, reactive, computed } from 'vue'
 import { ElMessage } from 'element-plus'
 import {
   getAvailableOrderItems,
@@ -124,6 +126,7 @@ import {
   type AvailableOrderItem
 } from '@/api'
 import { buildSearchParams, unwrapListData } from '@/utils/data'
+import { resolveReturnMethod } from '@/utils/returnRefundOnly'
 import {
   useDialogDependencyReload,
   useDialogOpenReload,
@@ -133,33 +136,16 @@ import {
 const props = defineProps<{
   modelValue: boolean
   supplierId: string
+  returnMethod?: string
 }>()
 
 const emit = defineEmits<{
   'update:modelValue': [val: boolean]
-  'confirm': [items: Array<{
-    purchase_order_id: string
-    purchase_order_item_id: string
-    purchase_order_no: string
-    return_price: number
-    return_qty: number
-    remaining?: number | string
-    qty?: string | number
-    received_qty?: string | number
-    returned_qty?: string | number
-    pending_receipt_qty?: string | number
-    pending_return_qty?: string | number
-    exception_qty?: string | number
-    received_available?: string | number
-    product_name: string
-    product_code: string
-    category_name: string
-    specification: string
-    color: string
-    unit_name: string
-    purchase_price: string
-  }>]
+  'confirm': [items: Array<AvailableOrderItem & { return_price: number; return_qty: number }>]
 }>()
+
+const requestReturnMethod = computed(() => resolveReturnMethod(props.returnMethod))
+const isRefundOnly = computed(() => requestReturnMethod.value === 'REFUND_ONLY')
 
 const tableRef = ref()
 const list = ref<AvailableOrderItem[]>([])
@@ -193,6 +179,17 @@ useDialogDependencyReload({
   load: loadData,
 })
 
+useDialogDependencyReload({
+  visible: () => props.modelValue,
+  dependency: () => props.returnMethod,
+  isReady: () => true,
+  reset: () => {
+    clearPendingSelection()
+    resetPage()
+  },
+  load: loadData,
+})
+
 function clearPendingSelection() {
   tableRef.value?.clearSelection()
   selected.value = []
@@ -209,17 +206,19 @@ function handleReturnTypeChange() {
 
 async function loadData() {
   const version = ++loadVersion
+  const returnMethod = requestReturnMethod.value
+  if (!returnMethod) {
+    ElMessage.warning('请先选择退货方式')
+    list.value = []
+    clearPaginationTotal()
+    return
+  }
   if (!props.supplierId) {
     list.value = []
     clearPaginationTotal()
     return
   }
   const returnType = filter.returnType
-  if (returnType !== '月结' && returnType !== '其他') {
-    list.value = []
-    clearPaginationTotal()
-    return
-  }
   try {
     const res = await withMinLoading(async () => {
       const { search_field, search_value } = buildSearchParams({
@@ -231,22 +230,15 @@ async function loadData() {
       const hasFilter = (() => {
         try { return (JSON.parse(search_field) as string[]).length > 0 } catch { return false }
       })()
-      if (!hasFilter) {
-        return getAvailableOrderItems({
-          supplier_id: props.supplierId,
-          return_type: returnType,
-          page: pagination.page,
-          page_size: pagination.pageSize
-        })
-      }
-      return searchAvailableOrderItems({
+      const params = {
         supplier_id: props.supplierId,
-        return_type: returnType,
-        search_field,
-        search_value,
+        ...(returnType ? { return_type: returnType } : {}),
+        return_method: returnMethod,
         page: pagination.page,
         page_size: pagination.pageSize
-      })
+      }
+      if (!hasFilter) return getAvailableOrderItems(params)
+      return searchAvailableOrderItems({ ...params, search_field, search_value })
     })
     if (version !== loadVersion) return
     const { items, total, page_size } = unwrapListData<any>(res)
@@ -260,6 +252,12 @@ async function loadData() {
             ...child,
             purchase_order_no: item.order_no || child.purchase_order_no || '',
             order_date: item.order_date || child.order_date || null,
+            use_prepayment_amount: item.use_prepayment_amount ?? child.use_prepayment_amount,
+            use_gift_amount: item.use_gift_amount ?? child.use_gift_amount,
+            remaining_refundable_balance: item.remaining_refundable_balance ?? child.remaining_refundable_balance,
+            remaining_refundable_prepayment: item.remaining_refundable_prepayment ?? child.remaining_refundable_prepayment,
+            remaining_refundable_gift: item.remaining_refundable_gift ?? child.remaining_refundable_gift,
+            remaining_refundable_total: item.remaining_refundable_total ?? child.remaining_refundable_total,
           } as AvailableOrderItem)
         }
       } else {
@@ -271,11 +269,13 @@ async function loadData() {
     pagination.pageSize = page_size
     list.value.forEach(row => {
       const key = row.purchase_order_item_id
-      if (key && returnQtyMap[key] === undefined) {
-        returnQtyMap[key] = 1
-      }
-      if (key && returnPriceMap[key] === undefined) {
-        returnPriceMap[key] = Number(row.purchase_price) || 0
+      if (!key) return
+      if (isRefundOnly.value) {
+        returnQtyMap[key] = 0
+        returnPriceMap[key] = Number(row.remaining_refund_only_amount) || 0
+      } else {
+        if (returnQtyMap[key] === undefined) returnQtyMap[key] = 1
+        if (returnPriceMap[key] === undefined) returnPriceMap[key] = Number(row.purchase_price) || 0
       }
     })
   } catch {
@@ -320,29 +320,31 @@ function handleConfirm() {
   }
   const result = selected.value.map(row => {
     const key = row.purchase_order_item_id
+    const returnQty = isRefundOnly.value ? 0 : (returnQtyMap[key] || 1)
+    const returnPrice = isRefundOnly.value
+      ? (returnPriceMap[key] ?? (Number(row.remaining_refund_only_amount) || 0))
+      : returnPriceMap[key]
+    if (isRefundOnly.value && (returnPrice <= 0 || returnPrice > Number(row.remaining_refund_only_amount))) {
+      ElMessage.warning(`产品「${row.product_name || ''}」的退款金额必须大于 0 且不超过本行可退款金额`)
+      return null
+    }
     return {
+      ...row,
       purchase_order_id: row.purchase_order_id || '',
       purchase_order_item_id: row.purchase_order_item_id || '',
       purchase_order_no: row.purchase_order_no || '',
-      return_price: returnPriceMap[key],
-      return_qty: returnQtyMap[key] || 1,
-      remaining: row.remaining,
-      qty: row.qty,
-      received_qty: row.received_qty,
-      returned_qty: row.returned_qty,
-      pending_receipt_qty: row.pending_receipt_qty,
-      pending_return_qty: row.pending_return_qty,
-      exception_qty: row.exception_qty,
-      received_available: row.received_available,
+      return_price: returnPrice,
+      return_qty: returnQty,
       product_name: row.product_name || '',
       product_code: row.product_code || '',
       category_name: row.category_name || '',
       specification: row.specification || '',
       color: row.color || '',
-      unit_name: '',
+      unit_name: row.unit_name || '',
       purchase_price: row.purchase_price || ''
     }
-  })
+  }).filter(Boolean) as Array<AvailableOrderItem & { return_price: number; return_qty: number }>
+  if (result.length !== selected.value.length) return
   emit('confirm', result)
   handleClose()
 }

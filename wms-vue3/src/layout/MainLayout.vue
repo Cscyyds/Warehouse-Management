@@ -601,7 +601,7 @@ const sideMenuMap: Record<string, MenuItem[]> = {
       { index: '/purchase/supplier-type', title: '供应商类型', icon: 'Collection' },
       { index: '/purchase/supplier', title: '供应商档案', icon: 'Tickets' },
       { index: '/purchase/supplier/credit', title: '供应商授信', icon: 'CreditCard' },
-      { index: '/purchase/supplier/prepayment', title: '供应商预存款与预付款', icon: 'Wallet' },
+      { index: '/purchase/supplier/prepayment', title: '供应商预存款', icon: 'Wallet' },
       { index: '/purchase/supplier/gift', title: '供应商赠送金额', icon: 'Present' },
       { index: '/purchase/report/supplier-balance', title: '供应商余额表', icon: 'Coin' }
     ]},
@@ -1274,7 +1274,7 @@ watch(() => route.fullPath, () => {
 
 :deep(.el-menu) { border-right: none; background: transparent !important; }
 
-/* 长标题（如「供应商预存款与预付款」）在 230px 侧栏里会换行：
+/* 长标题（如「供应商预存款」）在 230px 侧栏里会换行：
    全局 .el-menu-item 是固定 height/line-height 40px，两行文字会溢出盒子、
    与上下项挤在一起。这里改为按内容自适应高度，并保留与其他项一致的上下内边距。 */
 :deep(.side-menu .el-menu-item) {

@@ -1,6 +1,7 @@
 import { safeErrorText, sanitizeDiagnosticPayload } from './serverErrorDisplay.ts'
 import type { ImportTask, ImportTaskDetail, ImportTaskStatus, ImportTaskType, ImportSheetKey } from '../api/modules/batchImport'
 import { normalizeApiError } from './apiError.ts'
+import { extractUnitLengthGuard, formatUnitLengthGuard } from './unitLengthGuard.ts'
 
 export const IMPORT_STATUS_LABELS: Record<ImportTaskStatus, string> = {
   PENDING: '等待处理', VALIDATING: '检查文件中', WRITING: '正在保存', SUCCESS: '已完成',
@@ -98,6 +99,14 @@ export function importErrorPage(detail: ImportTaskDetail, sheet?: ImportSheetKey
 export function importRequestError(error: unknown): string {
   const e = error as { message?: string; response?: { status?: number; data?: { message?: string; detail?: unknown } } }
   return safeErrorText(normalizeApiError(e?.response?.data, e?.message || '请求失败，请重试').message, e?.response?.status).replace(/<br\s*\/?>/gi, '\n')
+}
+
+export function importTaskErrorMessage(value: string | null | undefined): string {
+  const message = String(value || '').trim()
+  const guard = extractUnitLengthGuard(message)
+  if (!guard) return message
+  const formatted = formatUnitLengthGuard(guard)
+  return [formatted.message, ...formatted.details].join('\n')
 }
 
 export function importFileUrl(url: string | null): string | undefined {

@@ -126,7 +126,7 @@ const agentNavigationPageDefinitions: AgentNavigationPageDefinition[] = [
   { id: 'purchase.supplier.type', title: '供应商类型', aliases: ['供应商分类'], list: { name: 'SupplierType' }, create: commonCreate('purchaseSupplierType') },
   { id: 'purchase.supplier', title: '供应商档案', aliases: ['供应商资料', '供应商管理'], list: { name: 'Supplier' }, create: commonCreate('purchaseSupplier') },
   { id: 'purchase.supplier.credit', title: '供应商授信', aliases: ['供应商授信余额'], list: { name: 'SupplierCredit' } },
-  { id: 'purchase.supplier.prepayment', title: '供应商预存款与预付款', aliases: ['供应商预存款', '供应商预付款', '供应商预付款表', '供应商预存款表'], list: { name: 'SupplierPrepayment' } },
+  { id: 'purchase.supplier.prepayment', title: '供应商预存款', aliases: ['供应商预存款', '供应商预付款', '供应商预付款表', '供应商预存款表'], list: { name: 'SupplierPrepayment' } },
   { id: 'purchase.supplier.gift', title: '供应商赠送金额', aliases: ['供应商赠送余额'], list: { name: 'SupplierGift' } },
   { id: 'purchase.order', title: '采购订单', aliases: ['采购单', '采购开单'], list: { name: 'PurchaseOrder' }, create: commonCreate('purchaseOrder') },
   { id: 'purchase.inbound', title: '采购入库单', aliases: ['采购入库', '入库单'], list: { name: 'PurchaseInbound' }, create: commonCreate('purchaseInbound') },

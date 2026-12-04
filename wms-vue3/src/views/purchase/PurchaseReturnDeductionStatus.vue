@@ -1,6 +1,6 @@
 <template>
   <div class="purchase-return-deduction-status">
-    <el-tag :type="status === '已冲减' || status === '已补足' ? 'success' : status === '无需冲减' ? 'info' : 'warning'" size="small">{{ status }}</el-tag>
+    <el-tag :type="status === '已冲减' || status === '已补足' ? 'success' : status === '无需冲减' ? 'info' : status === '超过可退数量' ? 'danger' : 'warning'" size="small">{{ status }}</el-tag>
     <el-button v-if="editable && !saved && status === '待补冲减'" text type="warning" size="small" @click="emit('select')">选择冲减</el-button>
     <el-button v-if="editable && !saved && status === '已补足'" text type="primary" size="small" @click="emit('select')">调整</el-button>
   </div>

@@ -14,7 +14,6 @@
           :disabled="!root?.product_id"
           @click="goProductProfile"
         >查看产品资料</el-button>
-        <el-button :disabled="mutationBusy || loading" @click="loadAll">刷新</el-button>
         <el-button
           v-perm="rows.some(row => row.__isNew) ? 'POST /api/v1/tenant-products/components/create' : 'POST /api/v1/tenant-products/components/update'"
           type="primary"
@@ -27,6 +26,10 @@
 
     <div class="page-body" v-loading="loading">
       <el-alert v-if="!showUnitPrice" title="部分价格信息不可用；仍可查看结构，并在有权限时修改数量或备注。" type="info" :closable="false" />
+      <el-alert v-if="restoredDraftCount" type="info" :closable="false" show-icon>
+        <template #title>已恢复上次未保存的 {{ restoredDraftCount }} 项绑定修改，请核对后保存。</template>
+        <el-button link type="primary" @click="discardDraft">放弃恢复</el-button>
+      </el-alert>
       <el-alert v-if="needsReload" title="保存未全部完成，请刷新详情并核对结果后继续。" type="warning" :closable="false" />
       <!-- 产品信息 -->
       <div class="form-section-title"><span class="section-line" />产品信息</div>
@@ -39,23 +42,7 @@
           </el-col>
           <el-col :span="12">
             <el-form-item label="产品名称" class="wms-required-mark">
-              <div class="name-edit-row">
-                <el-input
-                  v-model="rootName"
-                  :disabled="mutationBusy || loading"
-                  maxlength="100"
-                  placeholder="请输入产品名称"
-                  @keyup.enter="handleSaveName"
-                />
-                <el-button
-                  v-perm="'POST /api/v1/tenant-products/update'"
-                  type="primary"
-                  plain
-                  :loading="savingName"
-                  :disabled="mutationBusy || loading || !nameDirty || !root?.product_id"
-                  @click="handleSaveName"
-                >保存</el-button>
-              </div>
+              <el-input :model-value="root?.product_name || '-'" disabled />
             </el-form-item>
           </el-col>
         </el-row>
@@ -263,6 +250,8 @@ import { computed, onActivated, onBeforeUnmount, onDeactivated, onMounted, ref, 
 import { useSensitiveFields } from '@/composables/useSensitiveFields'
 import { omitComponentPrices } from '@/utils/componentPrices'
 import { sensitivePathCovers } from '@/utils/sensitiveFields'
+import { mergeProductComboDraft, parseProductComboDraft } from '@/utils/productComboDraft'
+import type { ProductComboDraft } from '@/utils/productComboDraft'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { ArrowLeft, Delete } from '@element-plus/icons-vue'
@@ -272,7 +261,6 @@ import {
   updateProductComponents,
   deleteProductComponent,
   getProductDetail,
-  updateProduct,
 } from '@/api'
 import type { ComponentTreeNode, ProductItem } from '@/api'
 import ProductSelectDialog from './ProductSelectDialog.vue'
@@ -287,9 +275,14 @@ const router = useRouter()
 const boundProductId = String(route.params.id || '')
 const productId = computed(() => boundProductId)
 const pageSession = localStorage.getItem('token')
+const pageOwner = ['company_id', 'operator_id', 'login_name']
+  .map(key => localStorage.getItem(key) || '')
+  .join(':')
+const draftKey = `wms.productComboDraft:${pageOwner}:${productId.value}`
 let loadSequence = 0
 let pageActive = true
 const needsReload = ref(false)
+const restoredDraftCount = ref(0)
 const treeFields = useSensitiveFields({ interfacePath: () => '/tenant-products/components/preview' })
 const updateFields = useSensitiveFields({ interfacePath: () => '/tenant-products/components/update' })
 const detailFields = useSensitiveFields({ interfacePath: () => '/tenant-products/detail' })
@@ -318,11 +311,8 @@ interface RowState {
 const loading = ref(false)
 const saving = ref(false)
 const root = ref<{ product_id: string; product_name: string; product_code: string; is_combined: number } | null>(null)
-/** 产品名称编辑态：与 root.product_name 分离，便于判断是否有改动 */
-const rootName = ref('')
-const savingName = ref(false)
 const removing = ref(false)
-const mutationBusy = computed(() => saving.value || savingName.value || removing.value)
+const mutationBusy = computed(() => saving.value || removing.value)
 const isCurrentPage = () => pageActive && pageSession === localStorage.getItem('token')
 const rows = ref<RowState[]>([])
 /** 原始值快照，用于判断已有行是否真的改动（避免原值回传被后端判为"实际变更"） */
@@ -351,13 +341,6 @@ const dirtyRowCount = computed(() => rows.value.filter(r => r.__isNew || r.__dir
 /** 仅组合产品可绑定子产品 */
 const canBind = computed(() => root.value?.is_combined === 1 && canEditUnitPrice.value && !needsReload.value && !mutationBusy.value && !loading.value)
 
-/** 产品名称是否有改动（去空格后比较，避免仅空白差异误判） */
-const nameDirty = computed(() => {
-  const current = rootName.value.trim()
-  const original = String(root.value?.product_name ?? '').trim()
-  return current !== original
-})
-
 function formatMoney(value: unknown): string {
   if (value === null || value === undefined || value === '') return '-'
   const num = Number(value)
@@ -383,6 +366,55 @@ function onNumInput(row: RowState) {
   const digits = String(row.num ?? '').replace(/[^\d]/g, '')
   if (String(row.num ?? '') !== digits) row.num = digits
   markDirty(row)
+}
+
+function clearDraft() {
+  try { sessionStorage.removeItem(draftKey) } catch { /* 浏览器禁用存储时不影响页面操作 */ }
+  restoredDraftCount.value = 0
+}
+
+function persistDraft() {
+  const draftRows = rows.value.filter(row => row.__isNew || row.__dirty)
+  if (!draftRows.length && !needsReload.value) {
+    clearDraft()
+    return
+  }
+  const draft: ProductComboDraft = {
+    version: 1,
+    productId: productId.value,
+    owner: pageOwner,
+    savedAt: Date.now(),
+    rows: draftRows.map(({ __dirty: _dirty, ...row }) => row),
+    needsReload: needsReload.value,
+  }
+  try { sessionStorage.setItem(draftKey, JSON.stringify(draft)) } catch { /* 浏览器禁用存储时不影响页面操作 */ }
+}
+
+function restoreDraft(baseRows: RowState[]) {
+  let draft: ProductComboDraft | null = null
+  try { draft = parseProductComboDraft(sessionStorage.getItem(draftKey), productId.value, pageOwner) } catch { /* 忽略不可用存储 */ }
+  if (!draft) {
+    restoredDraftCount.value = 0
+    return baseRows
+  }
+  const merged = mergeProductComboDraft<RowState>(baseRows, draft, canEditUnitPrice.value)
+  let actualRestoredCount = 0
+  merged.rows.forEach(row => {
+    if (row.__isNew) {
+      actualRestoredCount += 1
+      return
+    }
+    markDirty(row)
+    if (row.__dirty) actualRestoredCount += 1
+  })
+  restoredDraftCount.value = actualRestoredCount
+  needsReload.value = draft.needsReload === true
+  return merged.rows
+}
+
+function discardDraft() {
+  clearDraft()
+  void loadAll()
 }
 
 /** 递归展开组合树，附加层级用于展示 */
@@ -428,7 +460,6 @@ async function loadAll() {
       product_code: data.product_code,
       is_combined: data.is_combined,
     }
-    rootName.value = data.product_name || ''
     const direct = data.components || []
     treeRows.value = buildTreeRows(showUnitPrice.value ? direct : omitComponentPrices(direct))
     const nextRows: RowState[] = direct.map(node => ({
@@ -454,12 +485,14 @@ async function loadAll() {
       }
     })
     needsReload.value = false
-    void fillMinSalePrices(nextRows)
+    rows.value = restoreDraft(nextRows)
+    void fillMinSalePrices(rows.value)
   } catch {
     if (sequence !== loadSequence) return
     root.value = null
     rows.value = []
     treeRows.value = []
+    restoredDraftCount.value = 0
   } finally {
     if (sequence === loadSequence) loading.value = false
   }
@@ -551,6 +584,7 @@ async function handleSave() {
     if (items.length) { assertCurrent(); sent = true; await updateProductComponents(updateFields.sanitizeUpdate({ items }).items) }
     assertCurrent()
     ElMessage.success('绑定已保存')
+    clearDraft()
     await loadAll()
   } catch (error: any) {
     if (created || (sent && (!error.response || error.response.status >= 500))) needsReload.value = true
@@ -563,6 +597,7 @@ async function handleRemove(row: RowState, index: number) {
   // 未落库的新增行：直接移出本地列表，无需确认
   if (!row.component_id) {
     if (rows.value[index] === row) rows.value.splice(index, 1)
+    persistDraft()
     return
   }
   removing.value = true
@@ -586,6 +621,7 @@ async function handleRemove(row: RowState, index: number) {
     // 仅移除已确认删除的行；其他新增、数量或备注草稿保持原样。
     rows.value = rows.value.filter(item => item.component_id !== row.component_id)
     originalMap.delete(row.component_id)
+    persistDraft()
     const result = await previewComponentTree(productId.value)
     if (!current()) return
     treeFields.setResponse(result.data)
@@ -608,42 +644,6 @@ function goBindingById(targetId: string) {
   router.push({ name: 'ProductCombinedDetail', params: { id: targetId } })
 }
 
-/**
- * 产品名称就地重命名：只提交 product_id + product_name（后端 max_length=100、传入不得为空）。
- * 与「保存绑定」分离——改名属产品资料维护，走 /tenant-products/update，与绑定接口互不影响。
- */
-async function handleSaveName() {
-  if (!isCurrentPage() || mutationBusy.value || loading.value) return
-  const productId = root.value?.product_id
-  if (!productId) return
-  if (!nameDirty.value) {
-    ElMessage.info('产品名称未改动')
-    return
-  }
-  const nextName = rootName.value.trim()
-  if (!nextName) {
-    ElMessage.warning('产品名称不能为空')
-    return
-  }
-  if (nextName.length > 100) {
-    ElMessage.warning('产品名称不能超过 100 个字符')
-    return
-  }
-  savingName.value = true
-  try {
-    await updateProduct({ product_id: productId, product_name: nextName })
-    if (!isCurrentPage()) return
-    // 本地同步，避免为一次改名重拉整棵树
-    if (root.value) root.value.product_name = nextName
-    rootName.value = nextName
-    ElMessage.success('产品名称已更新')
-  } catch {
-    // 错误提示由请求层统一处理；保持编辑态供用户修改后重试
-  } finally {
-    savingName.value = false
-  }
-}
-
 /** 一键跳转该产品的产品资料详情（编辑态），returnTo 回跳本页 */
 function goProductProfile() {
   const productId = root.value?.product_id
@@ -660,12 +660,24 @@ watch(showUnitPrice, visible => {
   treeRows.value = omitComponentPrices(treeRows.value)
   originalMap.forEach(value => { value.unit_price = '' })
 })
-function leavePage() { pageActive = false; loadSequence++; loading.value = false }
+function leavePage() {
+  persistDraft()
+  pageActive = false
+  loadSequence++
+  loading.value = false
+}
+function handleBeforeUnload() { persistDraft() }
 onDeactivated(leavePage)
-onBeforeUnmount(leavePage)
-onMounted(loadAll)
+onBeforeUnmount(() => {
+  window.removeEventListener('beforeunload', handleBeforeUnload)
+  leavePage()
+})
+onMounted(() => {
+  window.addEventListener('beforeunload', handleBeforeUnload)
+  void loadAll()
+})
 
-// keep-alive 缓存页：每次重新激活都重拉（跳过首次，避免与 mounted 双请求）
+// keep-alive 缓存页：每次重新激活都重拉并恢复未保存草稿（跳过首次，避免与 mounted 双请求）
 let skipFirstActivate = true
 onActivated(() => {
   pageActive = true
@@ -742,10 +754,6 @@ onActivated(() => {
 .add-row-btn { margin-top: 8px; }
 
 .combo-alert { margin-top: 4px; margin-bottom: 4px; }
-/* 产品名称就地编辑：输入框 + 保存按钮同行，按钮不参与拉伸 */
-.name-edit-row { display: flex; gap: 8px; align-items: center; width: 100%; }
-.name-edit-row :deep(.el-input) { flex: 1; }
-.name-edit-row .el-button { flex-shrink: 0; }
 .row-hint { margin-top: 10px; font-size: 12px; color: var(--text-secondary); line-height: 1.6; }
 .cell-link { color: var(--primary); cursor: pointer; }
 .cell-link:hover { text-decoration: underline; }

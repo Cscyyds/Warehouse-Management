@@ -81,10 +81,10 @@
         <template #default="{ row }">
           <el-input-number
             v-model="row.return_qty"
-            :min="minQty(row)"
-            :max="Number(row.remaining) || 9999"
+            :min="isRefundOnly ? 0 : minQty(row)"
+            :max="isRefundOnly ? 0 : (Number(row.remaining) || 9999)"
             :precision="0"
-            :disabled="!canEditQty(row)"
+            :disabled="isRefundOnly || !canEditQty(row)"
             controls-position="right"
             size="small"
             style="width:120px"
@@ -93,12 +93,13 @@
       </el-table-column>
 
       <!-- 退货单价 -->
-      <el-table-column label="退货单价" width="130" align="right" label-class-name="wms-required-column">
+      <el-table-column :label="isRefundOnly ? '退款金额' : '退货单价'" width="130" align="right" label-class-name="wms-required-column">
         <template #default="{ row }">
           <el-input-number
             v-model="row.return_price"
-            :min="0"
-            :precision="4"
+            :min="isRefundOnly ? 0.01 : 0"
+            :max="isRefundOnly ? Number(row.remaining_refund_only_amount) : undefined"
+            :precision="isRefundOnly ? 2 : 4"
             :disabled="!canEditAll(row)"
             controls-position="right"
             size="small"
@@ -221,6 +222,7 @@
 
 <script setup lang="ts">
 import { global_opt_width } from '@/utils/data'
+import { isRefundOnlyReturn } from '@/utils/returnRefundOnly'
 import { ref, computed } from 'vue'
 import { Delete, Plus, ArrowDown } from '@element-plus/icons-vue'
 
@@ -234,6 +236,8 @@ const props = withDefaults(defineProps<{
   canAddNoOrder?: boolean
   /** 主单仓库状态（warehouse_status）：≠0 时无单据明细长度禁改（对齐后端 B4-4 守卫）；创建态为 0 */
   orderWarehouseStatus?: number
+  /** 主单退货方式；仅退款时数量固定0，单价承载退款毛额。 */
+  returnMethod?: string
 }>(), {
   extraAddLabel: '',
   canAddOrder: true,
@@ -248,6 +252,7 @@ const emit = defineEmits<{
 }>()
 
 const editingRemarkRow = ref<any>(null)
+const isRefundOnly = computed(() => isRefundOnlyReturn(props.returnMethod))
 
 const STATUS_OPTIONS = [
   { label: '完好', value: '完好', tagType: 'success' },
@@ -339,7 +344,9 @@ function handleDelete(index: number) {
 
 const totalQty = computed(() => props.rows.reduce((s, r) => s + (Number(r.return_qty) || 0), 0))
 const totalAmount = computed(() => {
-  const val = props.rows.reduce((s, r) => s + (Number(r.return_qty) || 0) * (Number(r.return_price) || 0), 0)
+  const val = props.rows.reduce((s, r) => s + (isRefundOnly.value
+    ? Number(r.return_price || 0)
+    : (Number(r.return_qty) || 0) * (Number(r.return_price) || 0)), 0)
   return val.toFixed(2)
 })
 </script>

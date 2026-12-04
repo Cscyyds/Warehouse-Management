@@ -6,6 +6,7 @@ export interface ErrorDialogOptions {
   title?: string
   fields?: string[]
   details?: string[]
+  detailLimit?: number
   statusCode?: number
 }
 
@@ -56,15 +57,16 @@ export function buildErrorDialogContent(input: unknown, options: ErrorDialogOpti
   const diagnosticText = [text(options.title), message, ...details, ...strings(options.fields), ...strings(source.blockedFields)].join('\n')
   const summary = serverErrorStatus(diagnosticText, typeof status === 'number' ? status : undefined)
   if (summary) return { title: '服务异常', reason: `服务暂时不可用（状态码 ${summary.slice(0, 3)}），请稍后重试`, fields: [], details: [] }
+  const detailLimit = Math.max(1, Math.min(25, options.detailLimit ?? LIMIT))
   return {
     title: userHint(text(options.title)) || '操作失败',
     reason: userHint(messages[0] || '') || (userHints([...details, ...messages.slice(1)]).length ? '请检查以下错误信息' : '操作未完成，请稍后重试'),
     fields: userHints(options.fields ? strings(options.fields) : strings(source.blockedFields)).slice(0, LIMIT),
-    details: userHints([...details, ...messages.slice(1)]).slice(0, LIMIT),
+    details: userHints([...details, ...messages.slice(1)]).slice(0, detailLimit),
   }
 }
 
 export function errorDialogCopyText(content: ErrorDialogContent): string {
-  return [content.title, content.reason, content.fields.length ? `字段：${content.fields.join('、')}` : '', ...content.details.slice(0, LIMIT)]
+  return [content.title, content.reason, content.fields.length ? `字段：${content.fields.join('、')}` : '', ...content.details]
     .filter(Boolean).join('\n')
 }

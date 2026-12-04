@@ -1,5 +1,5 @@
 <template>
-  <ListTemplate title="供应商预存款与预付款" :show-add="false" v-model:page="pagination.page" v-model:page-size="pagination.pageSize" :total="pagination.total" @page-change="loadData">
+  <ListTemplate title="供应商预存款" :show-add="false" v-model:page="pagination.page" v-model:page-size="pagination.pageSize" :total="pagination.total" @page-change="loadData">
     <template #search>
       <el-form :model="search" inline>
         <el-form-item label="供应商"><el-input v-model="search.supplier_name" :disabled="!allowed('prepayment-summary/search')" clearable placeholder="请输入供应商名称" @keydown.enter="onSearchEnter($event, handleSearch)" /></el-form-item>
@@ -9,29 +9,29 @@
     </template>
     <template #table>
       <el-alert v-if="fields.hiddenPaths.value.length" title="部分信息受角色权限限制，已隐藏" type="info" :closable="false" />
-      <el-alert v-if="failed" title="预存款与预付款数据加载失败，请重试" type="warning" :closable="false"><el-button link type="primary" @click="loadData">重新加载</el-button></el-alert>
+      <el-alert v-if="failed" title="预存款数据加载失败，请重试" type="warning" :closable="false"><el-button link type="primary" @click="loadData">重新加载</el-button></el-alert>
       <div class="balance-totals">
         <div v-for="metric in visibleMetrics" :key="metric.key" class="balance-total"><span>{{ metric.label }}</span><strong>{{ money(summary[metric.key]) }}</strong></div>
       </div>
-      <p class="balance-note">预存款与预付款使用统一账户余额，金额单位为元。汇总不随分页变化。</p>
+      <p class="balance-note">预存款使用统一账户余额，金额单位为元。汇总不随分页变化。</p>
       <el-table ref="tableRef" :data="rows" v-loading="loading" border stripe @sort-change="sort.handleSortChange">
         <el-table-column v-for="column in visibleColumns" :key="column.key" :prop="column.key" :label="column.label" :sortable="column.sortable ? 'custom' : false" :align="column.money ? 'right' : undefined" :min-width="column.money ? 200 : column.key === 'supplier_name' ? 180 : 120" show-overflow-tooltip>
           <template #default="{ row }">{{ column.money ? money(row[column.key]) : column.key === 'is_monthly_settlement' ? (Number(row[column.key]) === 1 ? '是' : '否') : row[column.key] ?? '-' }}</template>
         </el-table-column>
-        <el-table-column class-name="wms-table-actions" v-if="canLogs || canUsage" label="操作" width="300" fixed="right" align="center">
-          <template #default="{ row }"><TableRowActions><el-button v-if="canLogs" link type="primary" @click="openDetail(row, 'logs')">变动流水</el-button><el-button v-if="canUsage" link type="primary" @click="openDetail(row, 'usage')">使用明细</el-button></TableRowActions></template>
+        <el-table-column class-name="wms-table-actions" v-if="canCreate || canLogs || canUsage" label="操作" width="420" fixed="right" align="center">
+          <template #default="{ row }"><TableRowActions><el-button v-if="canCreate" :disabled="!row.supplier_id" link type="primary" @click="handleCreatePrepayment(row)">新增预存款</el-button><el-button v-if="canLogs" link type="primary" @click="openDetail(row, 'logs')">变动流水</el-button><el-button v-if="canUsage" link type="primary" @click="openDetail(row, 'usage')">使用明细</el-button></TableRowActions></template>
         </el-table-column>
       </el-table>
     </template>
   </ListTemplate>
-  <el-dialog v-model="detailVisible" :title="`${supplierName || '供应商'} · 预存款与预付款明细`" width="min(1200px, 95vw)" :close-on-click-modal="false" @closed="clearDetail">
+  <el-dialog v-model="detailVisible" :title="`${supplierName || '供应商'} · 预存款明细`" width="min(1200px, 95vw)" :close-on-click-modal="false" @closed="clearDetail">
     <el-tabs v-model="detailTab" @tab-change="changeTab">
       <el-tab-pane v-if="canLogs" name="logs" label="变动流水" />
       <el-tab-pane v-if="canUsage" name="usage" label="使用明细" />
     </el-tabs>
     <el-alert v-if="detailFields.hiddenPaths.value.length" title="部分信息受角色权限限制，已隐藏" type="info" :closable="false" />
     <el-alert v-if="detailFailed" title="明细加载失败，请重试" type="warning" :closable="false"><el-button link type="primary" @click="loadDetail">重新加载</el-button></el-alert>
-    <p v-if="detailTab === 'usage' && detailFields.confirmed.value && detailFields.canView('supplier_summary.prepayment_amount')">当前预存款／预付款余额：<strong>{{ money(detailSummary.prepayment_amount) }}</strong></p>
+    <p v-if="detailTab === 'usage' && detailFields.confirmed.value && detailFields.canView('supplier_summary.prepayment_amount')">当前预存款余额：<strong>{{ money(detailSummary.prepayment_amount) }}</strong></p>
     <el-form v-if="detailTab === 'logs' && canSearchLogs" :model="detailSearch" inline class="detail-search">
       <el-form-item label="单据编号"><el-input v-model="detailSearch.biz_no" clearable style="width:150px" @keydown.enter="onSearchEnter($event, searchDetail)" /></el-form-item>
       <el-form-item label="变动类型"><el-select v-model="detailSearch.record_type" clearable placeholder="全部" style="width:120px"><el-option label="增加／退回" value="ADD" /><el-option label="使用" value="USE" /></el-select></el-form-item>
@@ -54,6 +54,8 @@
 <script setup lang="ts">
 import { computed, onActivated, onDeactivated, onMounted, reactive, ref, watch } from 'vue'
 import { getSupplierPrepaymentSummaryList, searchSupplierPrepaymentSummary, getSupplierPrepaymentLogList, searchSupplierPrepaymentLogs, getSupplierPrepaymentUsage } from '@/api'
+import { useRouter } from 'vue-router'
+import { preparePartnerPrepaymentDraft } from '@/utils/partnerPrepaymentDraft'
 import ListTemplate from '@/views/common/ListTemplate.vue'
 import { usePermissionStore } from '@/stores/permission'
 import { useSensitiveFields } from '@/composables/useSensitiveFields'
@@ -66,6 +68,13 @@ defineOptions({ name: 'SupplierPrepayment' })
 type Row = Record<string, any>
 const base = '/tenant-suppliers/'
 const permission = usePermissionStore()
+const router = useRouter()
+const canCreate = computed(() => permission.hasUrlPerm('POST /api/v1/tenant-finance/prepayment-orders/create'))
+function handleCreatePrepayment(row: Row) {
+  if (!canCreate.value) return
+  const target = preparePartnerPrepaymentDraft('supplier', row)
+  if (target) void router.push(target)
+}
 const allowed = (path: string) => permission.hasUrlPerm(`GET /api/v1${base}${path}`)
 const canLogs = computed(() => allowed('prepayment-logs/query') || allowed('prepayment-logs/search'))
 const canSearchLogs = computed(() => allowed('prepayment-logs/search'))
@@ -82,11 +91,11 @@ const fields = useSensitiveFields({ interfacePath: () => path.value })
 const sort = useTableSort(loadData, key => key !== 'prepayment_amount' || fields.canView('items[].prepayment_amount'))
 const columns = [
   { key: 'supplier_name', label: '供应商', sortable: true }, { key: 'area_name', label: '所属地区' },
-  { key: 'prepayment_amount', label: '预存款／预付款余额', money: true, sortable: true },
+  { key: 'prepayment_amount', label: '预存款余额', money: true, sortable: true },
   { key: 'is_monthly_settlement', label: '月结' }, { key: 'monthly_days', label: '月结天数' }, { key: 'settlement_day', label: '结算日' },
 ]
 const metrics = [
-  { key: 'global_remaining_prepayment_amount', label: '剩余预存款／预付款' },
+  { key: 'global_remaining_prepayment_amount', label: '剩余预存款' },
   { key: 'global_cumulative_added_prepayment_amount', label: '累计新增金额' },
   { key: 'global_cumulative_used_prepayment_amount', label: '累计使用金额' },
 ]

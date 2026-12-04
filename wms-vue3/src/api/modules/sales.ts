@@ -569,6 +569,15 @@ export interface AvailableSalesOrderItem {
   pending_out_qty: string
   pending_return_qty: string
   remaining: string
+  /** 仅退款模式：本行还能退款的毛额上限。 */
+  remaining_refund_only_amount?: string
+  /** 仅退款模式：所属订单的可退资源与总额，列表接口可能挂在父级订单上。 */
+  use_prepayment_amount?: string
+  use_gift_amount?: string
+  remaining_refundable_balance?: string
+  remaining_refundable_prepayment?: string
+  remaining_refundable_gift?: string
+  remaining_refundable_total?: string
 }
 
 export interface AvailableSalesOrderGroup {
@@ -578,6 +587,12 @@ export interface AvailableSalesOrderGroup {
   receivable_amount: string
   pending_receivable_amount: string
   received_amount: string
+  use_prepayment_amount?: string
+  use_gift_amount?: string
+  remaining_refundable_balance?: string
+  remaining_refundable_prepayment?: string
+  remaining_refundable_gift?: string
+  remaining_refundable_total?: string
   children: AvailableSalesOrderItem[]
 }
 
@@ -692,6 +707,7 @@ export function deleteSalesReturnItem(salesReturnItemId: string): Promise<ApiRes
 // 可退明细列表
 export function getAvailableSalesOrderItems(params: {
   customer_id: string
+  return_method: 'RETURN_AND_REFUND' | 'RETURN_ONLY' | 'REFUND_ONLY'
   page?: number
   page_size?: number
 }): Promise<ApiResponse<{ total: number; page: number; page_size: number; items: AvailableSalesOrderGroup[] }>> {
@@ -701,6 +717,7 @@ export function getAvailableSalesOrderItems(params: {
 // 可退明细搜索
 export function searchAvailableSalesOrderItems(params: {
   customer_id: string
+  return_method: 'RETURN_AND_REFUND' | 'RETURN_ONLY' | 'REFUND_ONLY'
   search_field: string
   search_value: string
   page?: number

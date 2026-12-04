@@ -125,7 +125,7 @@ export const PAGE_MENU_BY_TITLE: Record<string, string> = {
   '采购退货汇总表': 'menu_purchase',
   '采购入库单明细': 'menu_purchase',
   '供应商余额表': 'menu_purchase',
-  '供应商预存款与预付款': 'menu_purchase',
+  '供应商预存款': 'menu_purchase',
 
   // ── 销售管理 → 销售管理 / 客户订货管理 ───
   '销售订单': 'menu_sales',

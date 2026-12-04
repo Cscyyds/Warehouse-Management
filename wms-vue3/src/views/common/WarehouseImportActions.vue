@@ -1,5 +1,5 @@
 <template>
-  <template v-for="type in types" :key="type">
+  <template v-for="type in (hideActions ? [] : types)" :key="type">
     <el-button v-if="permission.hasUrlPerm(`POST ${IMPORT_TASK_APIS[type].submit}`)" @click="open(type, 'upload')">{{ WAREHOUSE_IMPORTS[type].title }}</el-button>
     <el-button v-if="permission.hasUrlPerm(`GET ${IMPORT_TASK_APIS[type].list}`)" @click="open(type, 'records')">{{ WAREHOUSE_IMPORTS[type].recordsLabel }}</el-button>
   </template>
@@ -27,7 +27,7 @@ import { WAREHOUSE_IMPORTS } from '@/config/warehouseImports'
 import { usePermissionStore } from '@/stores/permission'
 import BatchImportDialog from './BatchImportDialog.vue'
 
-const props = defineProps<{ types: readonly WarehouseImportTaskType[] }>()
+const props = defineProps<{ types: readonly WarehouseImportTaskType[]; hideActions?: boolean }>()
 const emit = defineEmits<{ success: [] }>()
 const permission = usePermissionStore()
 const visible = ref(false)
@@ -42,4 +42,5 @@ function open(type: WarehouseImportTaskType, tab: 'upload' | 'records') {
   initialTab.value = tab
   visible.value = true
 }
+defineExpose({ open })
 </script>

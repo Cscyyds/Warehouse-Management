@@ -20,10 +20,10 @@
           </el-select>
         </el-form-item>
         <el-form-item label="审核状态">
-          <el-select v-model="searchForm.auditStatus" placeholder="请选择" clearable style="width:100px">
-            <el-option label="待审核" value="0" />
+          <el-select v-model="searchForm.auditStatus" placeholder="请选择" clearable style="width:160px">
+            <el-option label="未完成" value="0" />
             <el-option label="审核通过" value="1" />
-            <el-option label="已完成" value="2" />
+            <el-option label="待审核（已完成）" value="2" />
             <el-option label="已驳回" value="3" />
           </el-select>
         </el-form-item>
@@ -38,6 +38,7 @@
       <el-button v-perm="'POST /api/v1/tenant-visit-tasks'" type="primary" @click="handleAdd"><el-icon><Plus /></el-icon>新增</el-button>
     </template>
     <template #table>
+      <p class="visit-audit-hint">销售员在个人中心的我的拜访任务中完成拜访后，管理员才可审核；批量审核仅处理勾选的已完成任务。</p>
       <el-table border :data="initialLoading ? skeletonRows : tableData" :class="{ 'table-skeleton': initialLoading }" stripe size="small" style="width:100%" row-class-name="table-row" @selection-change="handleSelectionChange" @sort-change="handleSortChange">
         <el-table-column type="selection" width="40" />
         <el-table-column type="index" :index="(idx: number) => (pagination.page - 1) * pagination.pageSize + idx + 1" label="" width="55" align="center" />
@@ -59,9 +60,9 @@
         <el-table-column prop="complete_time" label="完成时间" width="160" sortable="custom" show-overflow-tooltip>
           <template #default="{ row }"><span :class="{ 'cell-empty': !row.complete_time }">{{ formatTableDate(row.complete_time) }}</span></template>
         </el-table-column>
-        <el-table-column prop="audit_status" label="审核状态" width="90" align="center" sortable="custom">
+        <el-table-column prop="audit_status" label="审核状态" width="150" align="center" sortable="custom">
           <template #default="{ row }">
-            <el-tag :type="auditTagType(row.audit_status)" size="small">{{ row.audit_status_name || auditStatusLabel(row.audit_status) }}</el-tag>
+            <el-tag :type="auditTagType(row.audit_status)" size="small">{{ auditStatusLabel(row.audit_status) }}</el-tag>
           </template>
         </el-table-column>
         <el-table-column prop="status" label="状态" width="70" align="center" sortable="custom">
@@ -72,8 +73,8 @@
         <el-table-column class-name="wms-table-actions" label="操作" :width="Math.max(300, Number(global_opt_width) || 0)" fixed="right" align="center">
           <template #default="{ row }">
             <TableRowActions><el-button v-perm="'POST /api/v1/tenant-visit-tasks/update'" link type="primary" size="small" @click="handleEdit(row)">编辑</el-button>
-            <el-button v-perm="'POST /api/v1/tenant-visit-tasks/audit'" link type="success" size="small" :disabled="row.audit_status !== 2" @click="handleAudit(row, 1)">审核</el-button>
-            <el-button v-perm="'POST /api/v1/tenant-visit-tasks/audit'" link type="warning" size="small" :disabled="row.audit_status !== 2" @click="handleAudit(row, 3)">驳回</el-button>
+            <el-button v-perm="'POST /api/v1/tenant-visit-tasks/audit'" link type="success" size="small" :disabled="!canAudit(row)" :title="auditDisabledReason(row)" @click="handleAudit(row, 1)">审核</el-button>
+            <el-button v-perm="'POST /api/v1/tenant-visit-tasks/audit'" link type="warning" size="small" :disabled="!canAudit(row)" :title="auditDisabledReason(row)" @click="handleAudit(row, 3)">驳回</el-button>
             <el-button v-perm="'POST /api/v1/tenant-visit-tasks/delete'" link type="danger" size="small" @click="handleDelete(row)">删除</el-button></TableRowActions>
           </template>
         </el-table-column>
@@ -107,9 +108,20 @@ const loading = ref(false)
 /** 首屏骨架：仅首次加载出骨架，翻页/切回标签页仍用遮罩 */
 const { initialLoading, skeletonRows } = useTableSkeleton(loading)
 
+function canAudit(row: VisitTaskItem): boolean {
+  return Number(row.audit_status) === 2
+}
+
+function auditDisabledReason(row: VisitTaskItem): string {
+  if (canAudit(row)) return ''
+  return Number(row.audit_status) === 0
+    ? '销售员需先在个人中心的我的拜访任务中完成拜访，才能审核'
+    : '仅已完成、待审核的拜访任务可审核或驳回'
+}
+
 function auditStatusLabel(status: number): string {
-  const map: Record<number, string> = { 0: '待审核', 1: '审核通过', 2: '已完成', 3: '已驳回' }
-  return map[status] || '未知'
+  const map: Record<number, string> = { 0: '未完成', 1: '审核通过', 2: '待审核（已完成）', 3: '已驳回' }
+  return map[Number(status)] || '未知'
 }
 
 function auditTagType(status: number): 'success' | 'danger' | 'warning' | 'info' {
@@ -174,6 +186,7 @@ function handleEdit(row: VisitTaskItem) {
 }
 
 async function handleAudit(row: VisitTaskItem, status: number) {
+  if (!canAudit(row)) { ElMessage.warning(auditDisabledReason(row)); return }
   const label = status === 1 ? '通过' : '驳回'
   try {
     const { value } = await promptAction(`请填写${label}该拜访任务的审核内容`, '审核确认', { inputValidator: (value: string) => (!!value.trim() && value.trim().length <= 1000) || '请输入1至1000字审核内容' })
@@ -184,8 +197,8 @@ async function handleAudit(row: VisitTaskItem, status: number) {
 }
 
 async function handleBatchAudit() {
-  const pending = selectionRows.value.filter(r => r.audit_status === 2)
-  if (!pending.length) { ElMessage.warning('请选择待审核（已完成待审核状态）的拜访任务'); return }
+  const pending = selectionRows.value.filter(canAudit)
+  if (!pending.length) { ElMessage.warning('请选择已完成的拜访任务；未完成任务需由销售员在个人中心的我的拜访任务中先完成拜访'); return }
   const skipped = selectionRows.value.length - pending.length
   let auditContent = ''
   try {
@@ -214,5 +227,6 @@ onMounted(() => { loadData() })
 </script>
 
 <style scoped>
+.visit-audit-hint { margin: 0 0 12px; color: var(--text-secondary); font-size: 13px; }
 .cell-empty { color: var(--text-tertiary); }
 </style>
