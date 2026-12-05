@@ -69,7 +69,7 @@
             </el-form-item>
           </el-col>
           <el-col :span="8">
-            <el-form-item label="拜访时间">
+            <el-form-item label="拜访时间" class="wms-required-mark">
               <el-date-picker v-model="formData.visit_time" type="datetime" placeholder="请选择拜访时间" value-format="YYYY-MM-DDTHH:mm:ss" style="width:100%" />
             </el-form-item>
           </el-col>
@@ -117,8 +117,10 @@
 </template>
 
 <script setup lang="ts">
+import { showErrorDialog } from '@/utils/errorFeedback'
 import { ref, reactive } from 'vue'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
+import { useTabStore } from '@/stores/tab'
 import { ElMessage } from 'element-plus'
 import { ArrowLeft, Search, Plus } from '@element-plus/icons-vue'
 import type { UploadFile, UploadRawFile, UploadUserFile } from 'element-plus'
@@ -127,6 +129,8 @@ import CustomerSelectDialog from './CustomerSelectDialog.vue'
 import EmployeeSelectDialog from './EmployeeSelectDialog.vue'
 
 const router = useRouter()
+const formFullPath = useRoute().fullPath
+const tabStore = useTabStore()
 const formRef = ref()
 const submitting = ref(false)
 const customerDialogVisible = ref(false)
@@ -185,10 +189,16 @@ function handleReset() {
     visit_time: '', visit_plan: '', remark: ''
   })
   imageFileList.value = []
+  customerDialogVisible.value = false
+  employeeDialogVisible.value = false
+  formRef.value?.clearValidate()
 }
 
 async function handleSubmit() {
-  await formRef.value?.validate()
+  if (submitting.value) return
+  // 校验失败由表单展示字段提示，避免异常冒泡到页面错误边界。
+  const valid = await formRef.value?.validate().catch(() => false)
+  if (!valid || submitting.value) return
   submitting.value = true
   try {
     const images = imageFileList.value
@@ -207,10 +217,15 @@ async function handleSubmit() {
       remark: formData.remark || undefined,
       images: images.length > 0 ? images : undefined,
     })
-    ElMessage.success('保存成功')
-    router.push('/customer/task/visit')
+    // 已提交内容不再作为草稿留在缓存；导航结束后再作废，避免当前页立刻重建。
+    handleReset()
+    try {
+      await router.push('/customer/task/visit')
+    } finally {
+      tabStore.invalidateTab(formFullPath)
+    }
   } catch {
-    ElMessage.error('保存失败')
+    showErrorDialog('保存失败')
   } finally {
     submitting.value = false
   }

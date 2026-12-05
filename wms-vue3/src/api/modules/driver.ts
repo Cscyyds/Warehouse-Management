@@ -5,7 +5,7 @@
  * 说明：写操作均为 multipart/form-data
  */
 import { get, post, toMultipart, toFormData } from '@/utils/request'
-import type { ApiResponse } from '@/utils/request'
+import type { ApiResponse, RequestConfig } from '@/utils/request'
 
 /** 司机档案项 */
 export interface DriverItem {
@@ -87,8 +87,8 @@ export function searchDrivers(params: {
   status?: string
   sort_by?: string
   sort_order?: string
-}): Promise<ApiResponse<DriverListResponse>> {
-  return get<DriverListResponse>('/api/v1/tenant-drivers/search', params as unknown as Record<string, unknown>)
+}, config?: RequestConfig): Promise<ApiResponse<DriverListResponse>> {
+  return get<DriverListResponse>('/api/v1/tenant-drivers/search', params as unknown as Record<string, unknown>, config)
 }
 
 /** 司机下拉选项（承运绑定用） */

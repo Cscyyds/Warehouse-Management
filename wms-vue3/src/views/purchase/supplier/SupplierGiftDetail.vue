@@ -7,14 +7,10 @@
         <span class="header-divider">/</span>
         <h3>供应商赠送金额明细</h3>
       </div>
-      <div class="header-actions">
-        <el-button type="primary" :icon="Plus" @click="handleAdd">新增/调减</el-button>
-      </div>
     </div>
 
     <!-- 供应商信息头 -->
     <div class="supplier-info">
-      <span class="info-item"><label>供应商ID：</label>{{ supplierId || '-' }}</span>
       <span class="info-item"><label>供应商名称：</label>{{ supplierName || '-' }}</span>
       <span class="info-item"><label>编码：</label>{{ supplierCode || '-' }}</span>
     </div>
@@ -22,15 +18,17 @@
     <div class="page-body">
       <ListTemplate
         title="赠送金额变动明细"
-        :loading="loading"
+        :loading="loading && !initialLoading"
         show-export
         :export-columns="exportColumns"
-        :export-data="tableData"
+        :export-data="exportData"
         :export-file-name="`供应商赠送金额明细_${supplierName || supplierId}`"
+        :perm-endpoints="{ add: 'POST /api/v1/tenant-suppliers/gift-logs' }"
         v-model:page="pagination.page"
         v-model:page-size="pagination.pageSize"
         :total="pagination.total"
         @page-change="loadData"
+        @add="handleAdd"
       >
         <template #search>
           <el-form :model="searchForm" inline size="default">
@@ -40,7 +38,7 @@
                 <el-option label="扣减" value="USE" />
               </el-select>
             </el-form-item>
-            <el-form-item label="业务类型"><el-input v-model="searchForm.bizType" placeholder="如 SUPPLIER_GIFT_MANUAL" clearable style="width:200px" /></el-form-item>
+            <el-form-item label="业务类型"><el-input @keydown.enter="onSearchEnter($event, handleSearch)" v-model="searchForm.bizType" placeholder="如 SUPPLIER_GIFT_MANUAL" clearable style="width:200px" /></el-form-item>
             <el-form-item label="创建时间">
               <el-date-picker v-model="searchForm.dateRange" type="daterange" range-separator="至" start-placeholder="开始日期" end-placeholder="结束日期" value-format="YYYY-MM-DD" style="width:240px" />
             </el-form-item>
@@ -51,11 +49,13 @@
           </el-form>
         </template>
         <template #table>
-          <el-table border :data="tableData" stripe size="small" style="width:100%" row-class-name="table-row" @sort-change="onSortChange">
+          <el-table border :data="initialLoading ? skeletonRows : tableData" :class="{ 'table-skeleton': initialLoading }" stripe size="small" style="width:100%" row-class-name="table-row" @sort-change="onSortChange">
             <el-table-column type="index" label="" width="55" align="center" />
             <el-table-column prop="log_id" label="流水ID" width="150" show-overflow-tooltip />
             <el-table-column prop="bill_no" label="单据编号" width="170" show-overflow-tooltip />
-            <el-table-column prop="biz_type" label="业务类型" width="200" show-overflow-tooltip />
+            <el-table-column prop="biz_type" label="业务类型" width="200" show-overflow-tooltip>
+              <template #default="{ row }">{{ supplierBalanceBizTypeLabel(row.biz_type) }}</template>
+            </el-table-column>
             <el-table-column prop="record_type" label="变动类型" width="100" align="center">
               <template #default="{ row }">
                 <el-tag :type="recordTypeMeta(row).type" size="small">{{ recordTypeMeta(row).label }}</el-tag>
@@ -89,13 +89,16 @@
 </template>
 
 <script setup lang="ts">
+import { onSearchEnter } from '@/utils/searchEnter'
 import { ref, reactive, computed, onMounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { Plus, ArrowLeft } from '@element-plus/icons-vue'
+import { ArrowLeft } from '@element-plus/icons-vue'
 import { getSupplierGiftLogList, searchSupplierGiftLogs, type SupplierGiftLogItem } from '@/api'
 import ListTemplate from '@/views/common/ListTemplate.vue'
+import { useTableSkeleton } from '@/composables/useTableSkeleton'
 import { useTableSort } from '@/composables/useTableSort'
 import { formatTableDate } from '@/utils/date'
+import { supplierBalanceBizTypeLabel } from '@/utils/supplierBalanceBizType'
 
 const route = useRoute()
 const router = useRouter()
@@ -105,6 +108,8 @@ const supplierName = computed(() => (route.query.supplier_name as string) || '')
 const supplierCode = computed(() => (route.query.supplier_code as string) || '')
 
 const loading = ref(false)
+/** 首屏骨架：仅首次加载出骨架，翻页/切回标签页仍用遮罩 */
+const { initialLoading, skeletonRows } = useTableSkeleton(loading)
 
 // ---------------- 金额格式化 ----------------
 function formatMoney(value: unknown) {
@@ -191,11 +196,15 @@ function handleAdd() {
 
 const exportColumns = [
   { key: 'log_id', label: '流水ID' }, { key: 'bill_no', label: '单据编号' },
-  { key: 'biz_type', label: '业务类型' }, { key: 'record_type', label: '变动类型' },
+  { key: 'biz_type_label', label: '业务类型' }, { key: 'record_type', label: '变动类型' },
   { key: 'amount', label: '变动金额' }, { key: 'before_amount', label: '变动前余额' },
   { key: 'after_amount', label: '变动后余额' }, { key: 'created_by_name', label: '操作人' },
   { key: 'created_at', label: '创建时间' }, { key: 'remark', label: '备注' },
 ]
+const exportData = computed(() => tableData.value.map(row => ({
+  ...row,
+  biz_type_label: supplierBalanceBizTypeLabel(row.biz_type),
+})))
 
 onMounted(() => { loadData() })
 </script>
@@ -210,7 +219,6 @@ onMounted(() => { loadData() })
 .back-label:hover { color: var(--primary, #409eff); }
 .header-divider { color: var(--text-tertiary, #c0c4cc); font-size: 14px; margin: 0 2px; }
 .page-header h3 { font-size: 15px; font-weight: 600; color: var(--text-primary, #303133); }
-.header-actions { display: flex; gap: 8px; }
 .supplier-info { display: flex; gap: 32px; padding: 12px 24px; background: var(--el-fill-color-light, #fafafa); border-bottom: 1px solid var(--border-light, #ebeef5); flex-wrap: wrap; }
 .info-item { font-size: 13px; color: var(--text-regular, #606266); }
 .info-item label { color: var(--text-secondary, #909399); margin-right: 4px; }

@@ -9,11 +9,18 @@
     <div class="select-layout">
       <div class="left-panel">
         <el-form :model="filter" inline size="small" class="filter-form">
-          <el-form-item label="退货单号">
-            <el-input v-model="filter.return_no" placeholder="请输入" clearable style="width:150px" />
+          <el-form-item v-if="isRefundable && !settlementType" label="结算分组">
+            <el-radio-group v-model="innerSettlementType" @change="onSettlementChange">
+              <el-radio-button label="MONTHLY">月结</el-radio-button>
+              <el-radio-button label="OTHER">非月结</el-radio-button>
+            </el-radio-group>
           </el-form-item>
-          <el-form-item label="供应商">
-            <el-input v-model="filter.supplier_name" placeholder="请输入" clearable style="width:140px" />
+          <el-form-item label="退货单号">
+            <el-input @keydown.enter="onSearchEnter($event, handleSearch)" v-model="filter.return_no" placeholder="请输入" clearable style="width:150px" />
+          </el-form-item>
+          <!-- refundable 口径的 search_field 白名单只有 return_no / purchase_order_no，供应商不可搜 -->
+          <el-form-item v-if="!isRefundable" label="供应商">
+            <el-input @keydown.enter="onSearchEnter($event, handleSearch)" v-model="filter.supplier_name" placeholder="请输入" clearable style="width:140px" />
           </el-form-item>
           <el-form-item>
             <el-button type="primary" size="small" @click="handleSearch">查询</el-button>
@@ -21,6 +28,7 @@
           </el-form-item>
         </el-form>
         <el-table
+          border
           class="select-dialog-table"
           ref="tableRef"
           :data="list"
@@ -36,9 +44,20 @@
           <el-table-column type="selection" width="40" />
           <el-table-column type="index" :index="indexMethod" label="" width="50" align="center" />
           <el-table-column prop="return_no" label="退货单号" width="180" show-overflow-tooltip />
+          <el-table-column prop="purchase_order_no" label="采购订单号" min-width="140" show-overflow-tooltip>
+            <template #default="{ row }">{{ row.purchase_order_no || '-' }}</template>
+          </el-table-column>
           <el-table-column prop="supplier_name" label="供应商" min-width="140" show-overflow-tooltip />
+          <el-table-column prop="return_method_display" label="退货方式" width="100" show-overflow-tooltip />
           <el-table-column prop="return_amount" label="退货金额" width="110" align="right" show-overflow-tooltip />
-          <el-table-column prop="return_date" label="退货日期" width="110" show-overflow-tooltip />
+          <el-table-column v-if="isRefundable" prop="remaining_refundable_total" label="总待退金额" width="120" align="right" show-overflow-tooltip>
+            <template #default="{ row }">{{ row.remaining_refundable_total ?? '-' }}</template>
+          </el-table-column>
+          <!-- 退货日期：通用口径取 return_date，refundable 口径取 formal_return_date -->
+          <el-table-column v-if="isRefundable" label="退货日期" width="110" show-overflow-tooltip>
+            <template #default="{ row }">{{ row.formal_return_date || '-' }}</template>
+          </el-table-column>
+          <el-table-column v-else prop="return_date" label="退货日期" width="110" show-overflow-tooltip />
         </el-table>
         <div class="pagination-bar">
           <el-pagination
@@ -73,17 +92,37 @@
 </template>
 
 <script setup lang="ts">
-import { ref, reactive } from 'vue'
+import { onSearchEnter } from '@/utils/searchEnter'
+import { ref, reactive, computed } from 'vue'
 import { ElMessage } from 'element-plus'
 import { Close } from '@element-plus/icons-vue'
-import { getPurchaseReturnList, searchPurchaseReturn, type PurchaseReturnListItem } from '@/api'
+import {
+  getPurchaseReturnList,
+  searchPurchaseReturn,
+  getRefundablePurchaseReturns,
+  searchRefundablePurchaseReturns,
+  type PurchaseReturnListItem,
+} from '@/api'
 import { buildSearchParams } from '@/utils/data'
 import { useDialogOpenReload, useRemoteDialogPagination } from '@/composables/useRemoteDialogPagination'
 
 const props = withDefaults(defineProps<{
   modelValue: boolean
   multiple?: boolean
-}>(), { multiple: true })
+  /**
+   * 接口口径：
+   * - 'list'（默认）：通用采购退货单 list/search，用于月结付款「退货抵扣明细」等场景；
+   * - 'refundable'：其他收款单（采购退款）专用，走
+   *   /tenant-finance/purchase-returns/refundable-for-supplier[/search]，
+   *   只返回未删除、有效、已审核通过且仍有剩余可退的单据。
+   */
+  mode?: 'list' | 'refundable'
+  /**
+   * 结算分组，仅 mode='refundable' 生效。
+   * 传值时弹窗内隐藏切换（父级已锁定）；不传时弹窗内可切换，默认非月结。
+   */
+  settlementType?: 'MONTHLY' | 'OTHER'
+}>(), { multiple: true, mode: 'list' })
 
 const emit = defineEmits<{
   'update:modelValue': [val: boolean]
@@ -97,10 +136,24 @@ const selected = ref<PurchaseReturnListItem[]>([])
 const filter = reactive({ return_no: '', supplier_name: '' })
 const { loading, pagination, resetPage, indexMethod, withMinLoading } = useRemoteDialogPagination()
 
+const isRefundable = computed(() => props.mode === 'refundable')
+/** 弹窗内可选结算分组：父级锁定时隐藏切换 */
+const innerSettlementType = ref<'MONTHLY' | 'OTHER'>('OTHER')
+const activeSettlementType = computed<'MONTHLY' | 'OTHER'>(
+  () => props.settlementType || innerSettlementType.value,
+)
+
+function onSettlementChange() {
+  selected.value = []
+  resetPage()
+  void loadData()
+}
+
 useDialogOpenReload({
   visible: () => props.modelValue,
   immediate: true,
   reset: () => {
+    innerSettlementType.value = 'OTHER'
     selected.value = []
     filter.return_no = ''
     filter.supplier_name = ''
@@ -111,31 +164,67 @@ useDialogOpenReload({
 
 async function loadData() {
   try {
-    const res = await withMinLoading(async () => {
-      const { search_field, search_value } = buildSearchParams({
-        return_no: filter.return_no || undefined,
-        supplier_name: filter.supplier_name || undefined,
-      })
-      if (!search_field) {
-        return getPurchaseReturnList({ page: pagination.page, page_size: pagination.pageSize })
-      }
-      return searchPurchaseReturn({
-        search_field,
-        search_value,
-        page: pagination.page,
-        page_size: pagination.pageSize,
-      })
+    // refundable 返回 items，通用 list/search 返回 purchase_returns：
+    // 两个函数各自归一化为 { items, total }，避免把两套响应类型混在一个联合里取字段
+    const { items, total } = await withMinLoading(async () => {
+      if (isRefundable.value) return loadRefundable()
+      return loadGeneric()
     })
-    list.value = res.data.purchase_returns ?? []
-    pagination.total = res.data.total ?? 0
+    list.value = items
+    pagination.total = total
   } catch {
     list.value = []
     pagination.total = 0
   }
 }
 
+/**
+ * 其他收款单（采购退款）：/tenant-finance/purchase-returns/refundable-for-supplier[/search]
+ * - 无筛选走 list、带筛选走 search（search_field 仅支持 return_no / purchase_order_no）
+ * - settlement_type 必传；供应商不在 search_field 白名单内，故不再上送 supplier_name
+ */
+async function loadRefundable(): Promise<{ items: PurchaseReturnListItem[]; total: number }> {
+  const base = {
+    settlement_type: activeSettlementType.value,
+    page: pagination.page,
+    page_size: pagination.pageSize,
+  }
+  const res = filter.return_no
+    ? await searchRefundablePurchaseReturns({ ...base, ...buildSearchParams({ return_no: filter.return_no }) })
+    : await getRefundablePurchaseReturns(base)
+  return { items: (res.data.items ?? []) as unknown as PurchaseReturnListItem[], total: res.data.total ?? 0 }
+}
+
+async function loadGeneric(): Promise<{ items: PurchaseReturnListItem[]; total: number }> {
+  const { search_field, search_value } = buildSearchParams({
+    return_no: filter.return_no || undefined,
+    supplier_name: filter.supplier_name || undefined,
+  })
+  // buildSearchParams 无筛选条件时返回 '[]'/'{}'（真值字符串），不能用 !search_field 判断：
+  // 打开弹窗/翻页无筛选 → 列表接口 list；点击查询带筛选 → 搜索接口 search
+  const hasFilter = (() => {
+    try { return (JSON.parse(search_field) as string[]).length > 0 } catch { return false }
+  })()
+  if (!hasFilter) {
+    const res = await getPurchaseReturnList({ page: pagination.page, page_size: pagination.pageSize })
+    return { items: res.data.purchase_returns ?? [], total: res.data.total ?? 0 }
+  }
+  const res = await searchPurchaseReturn({
+    search_field,
+    search_value,
+    page: pagination.page,
+    page_size: pagination.pageSize,
+  })
+  return { items: res.data.purchase_returns ?? [], total: res.data.total ?? 0 }
+}
+
 function handleSearch() { pagination.page = 1; loadData() }
-function handleReset() { filter.return_no = ''; filter.supplier_name = ''; handleSearch() }
+function handleReset() {
+  filter.return_no = ''
+  filter.supplier_name = ''
+  if (isRefundable.value && !props.settlementType) innerSettlementType.value = 'OTHER'
+  handleSearch()
+}
 
 function handleSelectionChange(val: PurchaseReturnListItem[]) {
   selected.value = val

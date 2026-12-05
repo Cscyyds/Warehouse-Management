@@ -1,8 +1,8 @@
+import { requestDocumentPdf, type PdfRequestOptions } from '@/api/modules/documentPdf'
 /**
  * 模块：财务管理
  * 源接口：08_租客员工_财务管理.md
- * 范围：银行账户（接口1-8）、预付款单（模块E：E1-E11）、科目数据源（A4/A6/A7，供下拉用）
- *   科目管理完整页（A1-A8）、收付款单等暂不接入
+ * 范围：银行账户、科目、普通/月结/预存/其他收付款，以及八类只读PDF下载。
  *
  * 后端契约（已对照接口文档）：
  *   - 银行账户列表/搜索返回 key 为 items（与 product 的 products / purchase 的 purchase_order 命名不同，以联调实际为准）
@@ -13,14 +13,15 @@
  *   - 注意：toMultipart 会过滤空串，故更新接口的"传空串清空"能力本期不实现
  *
  * 预付款单（模块E）契约要点：
- *   - 列表/详情返回结构文档未给示例，类型按推断封装、联调校准
+ *   - 主单与明细类型按现有后端序列化契约封装
  *   - E1 创建时 items 为 JSON 字符串，含 supplier_id/三个金额/supplier 银行信息；三个总金额后端自动算
  *   - E2 更新仅主表，明细用 E9/E10/E11 独立接口
  *   - E5 删文件用 file_type(image/attachment)+file_urls（与月结同、与银行账户分接口不同）
  *   - status: 0=删除中间态 1=正常 2=作废；E3 作废/恢复 toggle
  */
 import { get, post, toMultipart } from '@/utils/request'
-import type { ApiResponse } from '@/utils/request'
+import type { ApiResponse, RequestConfig } from '@/utils/request'
+import { fetchAllPages } from '@/api/utils/fetchAllPages'
 
 /** 账户状态枚举标准值（后端存英文，select value 用英文、label 用中文） */
 export type AccountStatus = 'NORMAL' | 'DISABLED' | 'CLOSED'
@@ -232,9 +233,28 @@ export function getAccountSubjectTree(params?: {
   return get<AccountSubjectListResponse>('/api/v1/tenant-finance/account-subjects/query', params as unknown as Record<string, unknown>)
 }
 
+// --- 接口 A4-ALL：科目树形列表（自动翻页取全，供侧边栏与下拉使用） ---
+/**
+ * 查询全部会计科目（树形，**自动翻页取全**）。
+ *
+ * 与 `getAccountSubjectTree` 的区别：本函数按响应 total 补拉所有分页。
+ * 后端对顶级科目分页且默认只回 20 条（page_size 上限 100），科目树一旦增长
+ * 就会静默截断；侧边栏树和表单下拉必须用本函数。
+ */
+export function getAccountSubjectTreeAll(params?: {
+  sort_by?: string
+  sort_order?: string
+}): Promise<ApiResponse<AccountSubjectListResponse>> {
+  return fetchAllPages<AccountSubjectListResponse, AccountSubjectNode>({
+    fetchPage: ({ page, page_size }) => getAccountSubjectTree({ ...params, page, page_size }),
+    pick: data => data.items,
+    assign: (data, items) => { data.items = items },
+  })
+}
+
 // --- 接口A5：科目下级树（GET，返回指定节点的直接子节点含递归 children） ---
-export function getAccountSubjectChildren(parentId: string): Promise<ApiResponse<{ subject_id: string; children: AccountSubjectNode[] }>> {
-  return get<{ subject_id: string; children: AccountSubjectNode[] }>('/api/v1/tenant-finance/account-subjects/association/query', { parent_id: parentId })
+export function getAccountSubjectChildren(subjectId: string): Promise<ApiResponse<{ subject_id: string; children: AccountSubjectNode[] }>> {
+  return get<{ subject_id: string; children: AccountSubjectNode[] }>('/api/v1/tenant-finance/account-subjects/association/query', { subject_id: subjectId })
 }
 
 // --- 接口A6：科目详情（GET） ---
@@ -390,8 +410,8 @@ export function deletePrepaymentOrderFiles(
 }
 
 // --- 接口E6：预付款单列表（GET） ---
-export function getPrepaymentOrderList(params: PrepaymentOrderQueryParams): Promise<ApiResponse<PrepaymentOrderListResponse>> {
-  return get<PrepaymentOrderListResponse>('/api/v1/tenant-finance/prepayment-orders/list', params as unknown as Record<string, unknown>)
+export function getPrepaymentOrderList(params: PrepaymentOrderQueryParams, config?: RequestConfig): Promise<ApiResponse<PrepaymentOrderListResponse>> {
+  return get<PrepaymentOrderListResponse>('/api/v1/tenant-finance/prepayment-orders/list', params as unknown as Record<string, unknown>, config)
 }
 
 // --- 接口E7：预付款单详情（GET，返回裸对象含 items + 图片/附件） ---
@@ -400,8 +420,8 @@ export function getPrepaymentOrderDetail(prepaymentOrderId: string): Promise<Api
 }
 
 // --- 接口E8：搜索预付款单（GET，search_field/search_value 为 JSON 字符串） ---
-export function searchPrepaymentOrders(params: PrepaymentOrderSearchParams): Promise<ApiResponse<PrepaymentOrderListResponse>> {
-  return get<PrepaymentOrderListResponse>('/api/v1/tenant-finance/prepayment-orders/search', params as unknown as Record<string, unknown>)
+export function searchPrepaymentOrders(params: PrepaymentOrderSearchParams, config?: RequestConfig): Promise<ApiResponse<PrepaymentOrderListResponse>> {
+  return get<PrepaymentOrderListResponse>('/api/v1/tenant-finance/prepayment-orders/search', params as unknown as Record<string, unknown>, config)
 }
 
 // --- 接口E9：新增预付款明细（multipart/form-data，items 为 JSON 字符串） ---
@@ -436,6 +456,8 @@ export interface PaymentOrderItem {
   order_no: string
   payment_amount: string
   order_amount: string
+  /** 关联采购订单结算方式快照，区别于付款单主表的 payment_method */
+  po_payment_method?: string | null
   remark?: string | null
 }
 
@@ -599,8 +621,8 @@ export function deletePaymentOrder(paymentOrderId: string): Promise<ApiResponse<
 }
 
 // --- 接口C4：付款单列表（GET） ---
-export function getPaymentOrderList(params: PaymentOrderQueryParams): Promise<ApiResponse<PaymentOrderListResponse>> {
-  return get<PaymentOrderListResponse>('/api/v1/tenant-finance/payment-orders/list', params as unknown as Record<string, unknown>)
+export function getPaymentOrderList(params: PaymentOrderQueryParams, config?: RequestConfig): Promise<ApiResponse<PaymentOrderListResponse>> {
+  return get<PaymentOrderListResponse>('/api/v1/tenant-finance/payment-orders/list', params as unknown as Record<string, unknown>, config)
 }
 
 // --- 接口C5：付款单详情（GET） ---
@@ -609,8 +631,8 @@ export function getPaymentOrderDetail(paymentOrderId: string): Promise<ApiRespon
 }
 
 // --- 接口C6：搜索付款单（GET） ---
-export function searchPaymentOrders(params: PaymentOrderSearchParams): Promise<ApiResponse<PaymentOrderListResponse>> {
-  return get<PaymentOrderListResponse>('/api/v1/tenant-finance/payment-orders/search', params as unknown as Record<string, unknown>)
+export function searchPaymentOrders(params: PaymentOrderSearchParams, config?: RequestConfig): Promise<ApiResponse<PaymentOrderListResponse>> {
+  return get<PaymentOrderListResponse>('/api/v1/tenant-finance/payment-orders/search', params as unknown as Record<string, unknown>, config)
 }
 
 // --- 接口C7：作废付款单（不可恢复） ---
@@ -661,8 +683,8 @@ export function getUnpaidOrdersForSupplier(params: UnpaidOrderQueryParams): Prom
 }
 
 // --- 接口H2：可付款采购订单搜索 ---
-export function searchUnpaidOrdersForSupplier(params: UnpaidOrderSearchParams): Promise<ApiResponse<{ list: UnpaidOrderListItem[]; total: number; page: number; page_size: number }>> {
-  return get('/api/v1/tenant-finance/purchase-orders/unpaid-for-supplier/search', params as unknown as Record<string, unknown>)
+export function searchUnpaidOrdersForSupplier(params: UnpaidOrderSearchParams, config?: RequestConfig): Promise<ApiResponse<{ list: UnpaidOrderListItem[]; total: number; page: number; page_size: number }>> {
+  return get('/api/v1/tenant-finance/purchase-orders/unpaid-for-supplier/search', params as unknown as Record<string, unknown>, config)
 }
 
 // ==================== 可收款销售订单（模块F：F2/F4） ====================
@@ -706,6 +728,69 @@ export function getUnpaidSalesOrdersForCustomer(params: UnpaidSalesOrderQueryPar
 // --- 接口F4：可收款销售订单搜索 ---
 export function searchUnpaidSalesOrdersForCustomer(params: UnpaidSalesOrderSearchParams): Promise<ApiResponse<{ items: UnpaidSalesOrderItem[]; total: number; page: number; page_size: number }>> {
   return get('/api/v1/tenant-finance/sales-orders/unpaid-for-customer/search', params as unknown as Record<string, unknown>)
+}
+
+// ==================== 可付款销售退货单（模块F：F1/F3） ====================
+
+/**
+ * 可付款销售退货单列表项（F1/F3 返回，对照 _serialize_sales_return_for_payment）
+ * 与 UnpaidSalesOrderItem 同源设计：settlement_method 取自关联销售订单，
+ * has_sales_record=0（无原始订单）时后端返回 'OTHER'。
+ */
+export interface PayableSalesReturnItem {
+  /** 退货单当前剩余额度；付款详情在有效单据编辑时排除本单占用。 */
+  remaining_refundable_balance?: string
+  remaining_refundable_prepayment?: string
+  remaining_refundable_gift?: string
+  remaining_refundable_total?: string
+  sales_return_id: string
+  return_no: string
+  /** 客户快照（后端契约调整后返回，未调整前可能缺失） */
+  customer_id?: string
+  customer_name?: string | null
+  return_date: string | null
+  return_method: string
+  return_method_display: string
+  return_amount: string
+  has_sales_record: number
+  sales_order_id: string | null
+  sales_order_no: string | null
+  settlement_method: string
+  settlement_method_display: string
+  refund_gift_amount: string
+  refund_prepayment_amount: string
+  remark: string | null
+  created_at: string | null
+}
+
+/**
+ * 可付款销售退货单查询参数（F1）
+ * customer_id 后端当前必传，契约调整中将改为可选（不传=查全部客户）；
+ * settlement_type 恒传：MONTHLY / OTHER。
+ */
+export interface PayableSalesReturnQueryParams {
+  customer_id?: string
+  settlement_type: 'MONTHLY' | 'OTHER'
+  page?: number
+  page_size?: number
+  sort_by?: string
+  sort_order?: string
+}
+
+/** 可付款销售退货单搜索参数（F3）：支持 return_no / sales_order_no 模糊搜索 */
+export interface PayableSalesReturnSearchParams extends PayableSalesReturnQueryParams {
+  search_field: string
+  search_value: string
+}
+
+// --- 接口F1：可付款销售退货单列表 ---
+export function getPayableSalesReturnsForCustomer(params: PayableSalesReturnQueryParams): Promise<ApiResponse<{ items: PayableSalesReturnItem[]; total: number; page: number; page_size: number }>> {
+  return get('/api/v1/tenant-finance/sales-returns/payable-for-customer', params as unknown as Record<string, unknown>)
+}
+
+// --- 接口F3：可付款销售退货单搜索 ---
+export function searchPayableSalesReturnsForCustomer(params: PayableSalesReturnSearchParams): Promise<ApiResponse<{ items: PayableSalesReturnItem[]; total: number; page: number; page_size: number }>> {
+  return get('/api/v1/tenant-finance/sales-returns/payable-for-customer/search', params as unknown as Record<string, unknown>)
 }
 
 // ==================== 月结付款单（模块D：D1-D14） ====================
@@ -848,8 +933,8 @@ export function deleteMonthlyPaymentOrder(monthlyPaymentId: string): Promise<Api
 }
 
 // --- 接口D4：月结付款单列表（GET） ---
-export function getMonthlyPaymentOrderList(params: MonthlyPaymentOrderQueryParams): Promise<ApiResponse<MonthlyPaymentOrderListResponse>> {
-  return get<MonthlyPaymentOrderListResponse>('/api/v1/tenant-finance/monthly-payment-orders/list', params as unknown as Record<string, unknown>)
+export function getMonthlyPaymentOrderList(params: MonthlyPaymentOrderQueryParams, config?: RequestConfig): Promise<ApiResponse<MonthlyPaymentOrderListResponse>> {
+  return get<MonthlyPaymentOrderListResponse>('/api/v1/tenant-finance/monthly-payment-orders/list', params as unknown as Record<string, unknown>, config)
 }
 
 // --- 接口D5：月结付款单详情（GET） ---
@@ -858,8 +943,8 @@ export function getMonthlyPaymentOrderDetail(monthlyPaymentId: string): Promise<
 }
 
 // --- 接口D6：搜索月结付款单（GET） ---
-export function searchMonthlyPaymentOrders(params: MonthlyPaymentOrderSearchParams): Promise<ApiResponse<MonthlyPaymentOrderListResponse>> {
-  return get<MonthlyPaymentOrderListResponse>('/api/v1/tenant-finance/monthly-payment-orders/search', params as unknown as Record<string, unknown>)
+export function searchMonthlyPaymentOrders(params: MonthlyPaymentOrderSearchParams, config?: RequestConfig): Promise<ApiResponse<MonthlyPaymentOrderListResponse>> {
+  return get<MonthlyPaymentOrderListResponse>('/api/v1/tenant-finance/monthly-payment-orders/search', params as unknown as Record<string, unknown>, config)
 }
 
 // --- 接口D7：作废月结付款单（不可恢复） ---
@@ -955,6 +1040,7 @@ export interface OtherReceiptListItem {
   supplier_name: string | null
   purchase_return_id: string | null
   purchase_return_no: string | null
+  refund_total_amount?: string | null
   actual_receipt_amount: string
   actual_refund_prepayment: string
   actual_refund_gift_amount: string
@@ -1057,8 +1143,8 @@ export function voidOtherReceipt(id: string): Promise<ApiResponse<{ other_receip
 }
 
 // --- 接口F5：其他收款单列表 ---
-export function getOtherReceiptList(params: OtherReceiptQueryParams = {}): Promise<ApiResponse<OtherReceiptListResponse>> {
-  return get<OtherReceiptListResponse>('/api/v1/tenant-finance/other-receipts/list', params as unknown as Record<string, unknown>)
+export function getOtherReceiptList(params: OtherReceiptQueryParams = {}, config?: RequestConfig): Promise<ApiResponse<OtherReceiptListResponse>> {
+  return get<OtherReceiptListResponse>('/api/v1/tenant-finance/other-receipts/list', params as unknown as Record<string, unknown>, config)
 }
 
 // --- 接口F6：其他收款单详情 ---
@@ -1067,8 +1153,8 @@ export function getOtherReceiptDetail(id: string): Promise<ApiResponse<OtherRece
 }
 
 // --- 接口F7：搜索其他收款单 ---
-export function searchOtherReceipts(params: OtherReceiptSearchParams): Promise<ApiResponse<OtherReceiptListResponse>> {
-  return get<OtherReceiptListResponse>('/api/v1/tenant-finance/other-receipts/search', params as unknown as Record<string, unknown>)
+export function searchOtherReceipts(params: OtherReceiptSearchParams, config?: RequestConfig): Promise<ApiResponse<OtherReceiptListResponse>> {
+  return get<OtherReceiptListResponse>('/api/v1/tenant-finance/other-receipts/search', params as unknown as Record<string, unknown>, config)
 }
 
 // --- 接口F8：删除其他收款单文件 ---
@@ -1099,6 +1185,9 @@ export interface CollectionReceiptItem {
   order_no: string
   collection_amount: string
   order_amount: string
+  so_settlement_method?: string | null
+  receivable_amount?: string
+  received_amount?: string
   remark?: string | null
 }
 
@@ -1269,8 +1358,8 @@ export function getCollectionReceiptList(params: {
   end_date?: string
   customer_id?: string
   sales_order_id?: string
-} = {}): Promise<ApiResponse<CollectionReceiptListResponse>> {
-  return get<CollectionReceiptListResponse>('/api/v1/tenant-finance/collection-receipts/list', params as unknown as Record<string, unknown>)
+} = {}, config?: RequestConfig): Promise<ApiResponse<CollectionReceiptListResponse>> {
+  return get<CollectionReceiptListResponse>('/api/v1/tenant-finance/collection-receipts/list', params as unknown as Record<string, unknown>, config)
 }
 
 /** 收款单详情（B7）
@@ -1290,8 +1379,8 @@ export function searchCollectionReceipts(params: {
   page_size?: number
   sort_by?: string
   sort_order?: string
-}): Promise<ApiResponse<CollectionReceiptListResponse>> {
-  return get<CollectionReceiptListResponse>('/api/v1/tenant-finance/collection-receipts/search', params as unknown as Record<string, unknown>)
+}, config?: RequestConfig): Promise<ApiResponse<CollectionReceiptListResponse>> {
+  return get<CollectionReceiptListResponse>('/api/v1/tenant-finance/collection-receipts/search', params as unknown as Record<string, unknown>, config)
 }
 
 // ==================== 月结客户收款单（DR1-DR14） ====================
@@ -1411,8 +1500,8 @@ export function getMonthlyReceiptOrderList(params: {
   start_date?: string
   end_date?: string
   customer_id?: string
-} = {}): Promise<ApiResponse<MonthlyReceiptListResponse>> {
-  return get<MonthlyReceiptListResponse>(`${MR_BASE}/list`, params as unknown as Record<string, unknown>)
+} = {}, config?: RequestConfig): Promise<ApiResponse<MonthlyReceiptListResponse>> {
+  return get<MonthlyReceiptListResponse>(`${MR_BASE}/list`, params as unknown as Record<string, unknown>, config)
 }
 
 /** DR5: 月结收款单详情 */
@@ -1428,8 +1517,8 @@ export function searchMonthlyReceiptOrders(params: {
   page_size?: number
   sort_by?: string
   sort_order?: string
-}): Promise<ApiResponse<MonthlyReceiptListResponse>> {
-  return get<MonthlyReceiptListResponse>(`${MR_BASE}/search`, params as unknown as Record<string, unknown>)
+}, config?: RequestConfig): Promise<ApiResponse<MonthlyReceiptListResponse>> {
+  return get<MonthlyReceiptListResponse>(`${MR_BASE}/search`, params as unknown as Record<string, unknown>, config)
 }
 
 /** DR7: 作废月结收款单 */
@@ -1587,8 +1676,8 @@ export function getPrecollectionOrderList(params: {
   start_date?: string
   end_date?: string
   customer_id?: string
-} = {}): Promise<ApiResponse<PrecollectionOrderListResponse>> {
-  return get<PrecollectionOrderListResponse>(`${PC_BASE}/list`, params as unknown as Record<string, unknown>)
+} = {}, config?: RequestConfig): Promise<ApiResponse<PrecollectionOrderListResponse>> {
+  return get<PrecollectionOrderListResponse>(`${PC_BASE}/list`, params as unknown as Record<string, unknown>, config)
 }
 
 /** PC6: 预收款单详情 */
@@ -1604,8 +1693,8 @@ export function searchPrecollectionOrders(params: {
   page_size?: number
   sort_by?: string
   sort_order?: string
-}): Promise<ApiResponse<PrecollectionOrderListResponse>> {
-  return get<PrecollectionOrderListResponse>(`${PC_BASE}/search`, params as unknown as Record<string, unknown>)
+}, config?: RequestConfig): Promise<ApiResponse<PrecollectionOrderListResponse>> {
+  return get<PrecollectionOrderListResponse>(`${PC_BASE}/search`, params as unknown as Record<string, unknown>, config)
 }
 
 /** PC8: 作废预收款单（回滚预付款余额） */
@@ -1660,6 +1749,7 @@ export interface OtherPaymentListItem {
   supplier_name: string | null
   sales_return_id: string | null
   sales_return_no: string | null
+  refund_total_amount?: string | null
   actual_payment_amount: string
   actual_refund_prepayment: string
   actual_refund_gift_amount: string
@@ -1758,8 +1848,8 @@ export function deleteOtherPayment(id: string): Promise<ApiResponse<{ other_paym
 }
 
 /** OP4: 其他付款单列表 */
-export function getOtherPaymentList(params: OtherPaymentQueryParams = {}): Promise<ApiResponse<OtherPaymentListResponse>> {
-  return get<OtherPaymentListResponse>(`${OP_BASE}/list`, params as unknown as Record<string, unknown>)
+export function getOtherPaymentList(params: OtherPaymentQueryParams = {}, config?: RequestConfig): Promise<ApiResponse<OtherPaymentListResponse>> {
+  return get<OtherPaymentListResponse>(`${OP_BASE}/list`, params as unknown as Record<string, unknown>, config)
 }
 
 /** OP5: 其他付款单详情 */
@@ -1768,8 +1858,8 @@ export function getOtherPaymentDetail(id: string): Promise<ApiResponse<OtherPaym
 }
 
 /** OP6: 搜索其他付款单 */
-export function searchOtherPayments(params: OtherPaymentSearchParams): Promise<ApiResponse<OtherPaymentListResponse>> {
-  return get<OtherPaymentListResponse>(`${OP_BASE}/search`, params as unknown as Record<string, unknown>)
+export function searchOtherPayments(params: OtherPaymentSearchParams, config?: RequestConfig): Promise<ApiResponse<OtherPaymentListResponse>> {
+  return get<OtherPaymentListResponse>(`${OP_BASE}/search`, params as unknown as Record<string, unknown>, config)
 }
 
 /** OP7: 删除其他付款单文件 */
@@ -1786,60 +1876,102 @@ export function voidOtherPayment(id: string): Promise<ApiResponse<{ other_paymen
   return post<{ other_payment_id: string; status: number }>(`${OP_BASE}/void`, toMultipart({ other_payment_id: id }))
 }
 
-// ==================== 非月结采购退货单查询（模块G：G1/G2） ====================
-// 路由前缀：/tenant-purchase-returns/non-monthly/
-// 用途：为其他收款单（采购退款 PURCHASE_REFUND）提供可关联的退货单选择
-// 后端实现：tenant_finance_management.py _serialize_purchase_return_brief
+// ==================== 可退款采购退货单查询（模块G：G1/G2） ====================
+// 路由前缀：/tenant-finance/purchase-returns/refundable-for-supplier/
+// 用途：为采购退货单页面及其他收款单（采购退款 PURCHASE_REFUND）提供可关联的退货单选择
+// 后端实现：tenant_finance_management.py _serialize_purchase_return_for_receipt
+// 固定过滤：未删除、有效、审核通过、退货金额>0（即"可绑定其他收款"的口径）
 
-/** 非月结采购退货单简要项（G1/G2 返回） */
-export interface NonMonthlyPurchaseReturnItem {
+/** 结算分组：MONTHLY=月结，OTHER=非月结 */
+export type SettlementGroup = 'MONTHLY' | 'OTHER'
+
+/** 可退款采购退货单项（G1/G2 返回） */
+export interface RefundablePurchaseReturnItem {
+  remaining_refundable_balance?: string
+  remaining_refundable_prepayment?: string
+  remaining_refundable_gift?: string
+  /** 扣除历史有效退款后的总待退金额（余额、预付款与赠送合计）。 */
+  remaining_refundable_total?: string
   purchase_return_id: string
   return_no: string
   supplier_id: string
-  payment_method: string               // 退货方式（payment_method != MONTHLY）
+  supplier_name: string
   return_address: string
   status: number
   warehouse_status: number
   formal_return_date: string | null
-  return_amount: string                // 退货金额（4位小数，字符串）
+  return_amount: string               // 退货金额（4位小数，字符串）
+  purchase_order_id: string | null
+  purchase_order_no: string | null    // 关联采购订单号（月结必有）
+  settlement_method: string           // 结算方式标准值（MONTHLY/CASH/CREDIT/PREPAYMENT/AFTER_SERVICE）
+  settlement_method_display: string   // 结算方式显示名（月结/现金/挂账/预存款/售后服务）
+  return_method: string
+  return_method_display: string
   remark: string | null
   created_at: string | null
 }
 
-/** 非月结采购退货单列表响应 */
-export interface NonMonthlyPurchaseReturnListResponse {
+/** 可退款采购退货单列表响应 */
+export interface RefundablePurchaseReturnListResponse {
   total: number
   page: number
   page_size: number
-  items: NonMonthlyPurchaseReturnItem[]
+  items: RefundablePurchaseReturnItem[]
 }
 
-/** G1：查询非月结采购退货单列表
- * GET /api/v1/tenant-purchase-returns/non-monthly/list
+/** G1：查询供应商下可绑定其他收款的采购退货单列表
+ * GET /api/v1/tenant-finance/purchase-returns/refundable-for-supplier
+ * settlement_type 必传：MONTHLY（月结）/ OTHER（非月结）
  */
-export function getNonMonthlyPurchaseReturns(params?: {
+export function getRefundablePurchaseReturns(params: {
+  supplier_id?: string
+  settlement_type: SettlementGroup
   page?: number
   page_size?: number
-  sort_by?: string                     // created_at / return_amount / formal_return_date
+  sort_by?: string                     // created_at / formal_return_date / return_amount
   sort_order?: string
-  supplier_id?: string
-  start_date?: string                  // YYYY-MM-DD
-  end_date?: string                    // YYYY-MM-DD
-}): Promise<ApiResponse<NonMonthlyPurchaseReturnListResponse>> {
-  return get<NonMonthlyPurchaseReturnListResponse>('/api/v1/tenant-purchase-returns/non-monthly/list', params as unknown as Record<string, unknown>)
+}, config?: RequestConfig): Promise<ApiResponse<RefundablePurchaseReturnListResponse>> {
+  return get<RefundablePurchaseReturnListResponse>('/api/v1/tenant-finance/purchase-returns/refundable-for-supplier', params as unknown as Record<string, unknown>, config)
 }
 
-/** G2：搜索非月结采购退货单
- * GET /api/v1/tenant-purchase-returns/non-monthly/search
- * search_field 支持：return_no(模糊) / supplier_name(模糊)
+/** G2：搜索供应商下可绑定其他收款的采购退货单
+ * GET /api/v1/tenant-finance/purchase-returns/refundable-for-supplier/search
+ * search_field 支持：return_no（退货单号）/ purchase_order_no（关联采购订单号），模糊匹配
  */
-export function searchNonMonthlyPurchaseReturns(params: {
+export function searchRefundablePurchaseReturns(params: {
+  settlement_type: SettlementGroup
   search_field: string
   search_value: string
   page?: number
   page_size?: number
   sort_by?: string
   sort_order?: string
-}): Promise<ApiResponse<NonMonthlyPurchaseReturnListResponse>> {
-  return get<NonMonthlyPurchaseReturnListResponse>('/api/v1/tenant-purchase-returns/non-monthly/search', params as unknown as Record<string, unknown>)
+}, config?: RequestConfig): Promise<ApiResponse<RefundablePurchaseReturnListResponse>> {
+  return get<RefundablePurchaseReturnListResponse>('/api/v1/tenant-finance/purchase-returns/refundable-for-supplier/search', params as unknown as Record<string, unknown>, config)
+}
+
+// Financial PDF downloads: independent endpoint permissions, current bound bank information.
+export function printCollectionReceiptPdf(id: string, options?: PdfRequestOptions): Promise<Blob> {
+  return requestDocumentPdf('/api/v1/tenant-finance/collection-receipts/print/pdf', 'receipt_id', id, options)
+}
+export function printMonthlyReceiptOrderPdf(id: string, options?: PdfRequestOptions): Promise<Blob> {
+  return requestDocumentPdf('/api/v1/tenant-finance/monthly-receipt-orders/print/pdf', 'monthly_receipt_id', id, options)
+}
+export function printPrecollectionOrderPdf(id: string, options?: PdfRequestOptions): Promise<Blob> {
+  return requestDocumentPdf('/api/v1/tenant-finance/precollection-orders/print/pdf', 'precollection_order_id', id, options)
+}
+export function printOtherReceiptPdf(id: string, options?: PdfRequestOptions): Promise<Blob> {
+  return requestDocumentPdf('/api/v1/tenant-finance/other-receipts/print/pdf', 'other_receipt_id', id, options)
+}
+export function printPaymentOrderPdf(id: string, options?: PdfRequestOptions): Promise<Blob> {
+  return requestDocumentPdf('/api/v1/tenant-finance/payment-orders/print/pdf', 'payment_order_id', id, options)
+}
+export function printMonthlyPaymentOrderPdf(id: string, options?: PdfRequestOptions): Promise<Blob> {
+  return requestDocumentPdf('/api/v1/tenant-finance/monthly-payment-orders/print/pdf', 'monthly_payment_id', id, options)
+}
+export function printPrepaymentOrderPdf(id: string, options?: PdfRequestOptions): Promise<Blob> {
+  return requestDocumentPdf('/api/v1/tenant-finance/prepayment-orders/print/pdf', 'prepayment_order_id', id, options)
+}
+export function printOtherPaymentPdf(id: string, options?: PdfRequestOptions): Promise<Blob> {
+  return requestDocumentPdf('/api/v1/tenant-finance/other-payments/print/pdf', 'other_payment_id', id, options)
 }

@@ -2,7 +2,7 @@
   <el-dialog
     title="员工选择"
     :model-value="modelValue"
-    width="1000px"
+    width="min(1120px, 96vw)"
     :close-on-click-modal="false"
     @update:model-value="$emit('update:modelValue', $event)"
   >
@@ -31,7 +31,7 @@
                   <Folder v-else />
                 </el-icon>
                 <el-icon v-else :size="16" class="tree-leaf-icon"><Document /></el-icon>
-                <span class="tree-label">{{ nodeData.name }}</span>
+                <span class="tree-label" :title="nodeData.name">{{ nodeData.name }}</span>
               </span>
             </template>
           </el-tree>
@@ -42,14 +42,16 @@
       <div class="main-panel">
         <el-form :model="filter" inline size="small" class="filter-form">
           <el-form-item label="员工姓名">
-            <el-input v-model="filter.name" placeholder="请输入" clearable style="width:140px" @keyup.enter="handleSearch" />
+            <el-input v-model="filter.name" placeholder="请输入" clearable style="width:140px" @keydown.enter="onSearchEnter($event, handleSearch)" />
           </el-form-item>
           <el-form-item>
             <el-button type="primary" size="small" @click="handleSearch">查询</el-button>
             <el-button size="small" @click="handleReset">重置</el-button>
           </el-form-item>
         </el-form>
+        <div class="table-area">
         <el-table
+          border
           class="select-dialog-table"
           ref="tableRef"
           :data="list"
@@ -82,6 +84,7 @@
             </template>
           </el-table-column>
         </el-table>
+        </div>
         <div class="pagination-bar">
           <el-pagination
             v-model:current-page="pagination.page"
@@ -114,10 +117,11 @@
 </template>
 
 <script setup lang="ts">
+import { onSearchEnter } from '@/utils/searchEnter'
 import { ref, reactive, nextTick } from 'vue'
 import { ElMessage } from 'element-plus'
 import { Refresh, FolderOpened, Folder, Document } from '@element-plus/icons-vue'
-import { getUserList, searchUsers, getOrgTree, type UserItem } from '@/api'
+import { getUserList, searchUsers, getOrgTreeAll, type UserItem } from '@/api'
 import { buildSearchParams } from '@/utils/data'
 import { useDialogOpenReload, useRemoteDialogPagination } from '@/composables/useRemoteDialogPagination'
 
@@ -159,7 +163,7 @@ async function initDialog() {
 
 async function fetchOrgTree() {
   try {
-    const res = await getOrgTree()
+    const res = await getOrgTreeAll()
     orgTree.value = res.data.org || []
   } catch {
     orgTree.value = []
@@ -231,31 +235,47 @@ function handleClose() { emit('update:modelValue', false) }
 </script>
 
 <style scoped>
-.select-layout { display: flex; gap: 12px; height: 480px; overflow: hidden; }
+.select-layout { display: grid; grid-template-columns: 152px minmax(0, 1fr) 124px; gap: 16px; height: min(520px, 64vh); min-height: 300px; overflow: hidden; }
 
 /* 左侧组织树面板 */
-.org-tree-panel { flex-shrink: 0; width: 180px; background: var(--el-fill-color-lighter); border-radius: 4px; display: flex; flex-direction: column; overflow: hidden; }
-.tree-panel-header { padding: 12px; display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid var(--el-border-color-lighter); flex-shrink: 0; }
+.org-tree-panel { min-width: 0; align-self: start; max-height: 320px; background: var(--el-fill-color-lighter); border-radius: 4px; display: flex; flex-direction: column; overflow: hidden; }
+.tree-panel-header { padding: 10px; display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid var(--el-border-color-lighter); flex-shrink: 0; }
 .tree-panel-title { font-weight: 600; font-size: 13px; color: var(--el-text-color-primary); }
 .tree-panel-header .action-icon { cursor: pointer; color: var(--el-text-color-secondary); transition: color 0.2s; }
 .tree-panel-header .action-icon:hover { color: var(--el-color-primary); }
-.tree-panel-body { flex: 1; overflow-y: auto; padding: 4px 0; }
-.tree-node { display: flex; align-items: center; gap: 6px; cursor: pointer; }
-.tree-label { font-size: 13px; }
+.tree-panel-body { min-height: 0; overflow: auto; padding: 4px 0; }
+.tree-node { display: flex; align-items: center; gap: 6px; cursor: pointer; min-width: 0; flex: 1; overflow: hidden; }
+.tree-label { font-size: 13px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.tree-node .el-icon { flex-shrink: 0; }
 .tree-folder-icon { color: var(--el-text-color-secondary); transition: color 0.2s; }
 .tree-leaf-icon { color: var(--el-text-color-secondary); transition: color 0.2s; }
 .tree-node:hover .tree-folder-icon,
 .tree-node:hover .tree-leaf-icon { color: var(--el-color-primary); }
 
 /* 中间主面板 */
-.main-panel { flex: 1; display: flex; flex-direction: column; overflow: hidden; min-width: 0; }
+.main-panel { min-height: 0; display: flex; flex-direction: column; overflow: hidden; min-width: 0; }
+.table-area { flex: 1; min-height: 0; overflow: hidden; }
 .filter-form { flex-shrink: 0; padding-bottom: 8px; border-bottom: 1px solid var(--el-border-color-lighter); margin-bottom: 8px; }
 .pagination-bar { flex-shrink: 0; padding-top: 8px; display: flex; justify-content: flex-end; }
 
 /* 右侧已选面板 */
-.right-panel { flex-shrink: 0; width: 140px; border-left: 1px solid var(--el-border-color-light); padding: 0 10px; display: flex; flex-direction: column; overflow: hidden; }
+.right-panel { min-width: 0; align-self: start; max-height: 224px; box-sizing: border-box; border-left: 1px solid var(--el-border-color-light); padding: 8px 0 8px 12px; display: flex; flex-direction: column; overflow: hidden; }
 .right-title { font-size: 13px; font-weight: 500; color: var(--el-text-color-primary); margin-bottom: 8px; flex-shrink: 0; }
 .selected-list { list-style: none; margin: 0; padding: 0; overflow-y: auto; flex: 1; }
+.selected-name { overflow-wrap: anywhere; }
 .selected-item { padding: 5px 4px; font-size: 12px; color: var(--el-text-color-regular); }
 .empty-tip { font-size: 12px; color: var(--el-text-color-placeholder); text-align: center; padding: 20px 0; }
+@media (max-width: 960px) {
+  .select-layout { grid-template-columns: 128px minmax(0, 1fr) 108px; gap: 12px; }
+  .filter-form :deep(.el-form-item) { margin-right: 10px; margin-bottom: 8px; }
+}
+@media (max-width: 640px) {
+  .select-layout { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr) auto; height: 68vh; gap: 10px; }
+  .org-tree-panel { max-height: 128px; }
+  .tree-panel-header { padding: 6px 10px; }
+  .right-panel { max-height: 76px; padding: 8px 0 0; border-left: 0; border-top: 1px solid var(--el-border-color-light); }
+  .right-title { margin-bottom: 4px; }
+  .empty-tip { padding: 0; text-align: left; }
+  .pagination-bar { overflow-x: auto; justify-content: flex-start; }
+}
 </style>

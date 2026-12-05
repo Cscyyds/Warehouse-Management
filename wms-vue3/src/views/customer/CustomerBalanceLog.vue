@@ -1,7 +1,8 @@
 <template>
   <div class="customer-balance-log">
+    <CustomerFinanceDetailHeader title="客户余额概况" list-route="CustomerFinanceBalance" />
     <el-card class="customer-summary">
-      <el-descriptions title="客户余额概况" :column="3" border>
+      <el-descriptions :column="isTabletDown ? 1 : 3" border>
         <el-descriptions-item label="客户名称">{{ customerName }}</el-descriptions-item>
         <el-descriptions-item label="当前余额">{{ Number(currentBalance).toLocaleString() }}</el-descriptions-item>
         <el-descriptions-item label="租户">{{ tenantInfo }}</el-descriptions-item>
@@ -28,10 +29,10 @@
           </el-select>
         </el-form-item>
         <el-form-item label="单据编号">
-          <el-input v-model="searchForm.bill_no" placeholder="单据编号" clearable style="width: 180px" />
+          <el-input @keydown.enter="onSearchEnter($event, handleSearch)" v-model="searchForm.bill_no" placeholder="单据编号" clearable style="width: 180px" />
         </el-form-item>
         <el-form-item label="备注">
-          <el-input v-model="searchForm.remark" placeholder="备注关键词" clearable style="width: 160px" />
+          <el-input @keydown.enter="onSearchEnter($event, handleSearch)" v-model="searchForm.remark" placeholder="备注关键词" clearable style="width: 160px" />
         </el-form-item>
         <el-form-item label="时间范围">
           <el-date-picker
@@ -69,7 +70,9 @@
 
         <el-table :data="group.details" border stripe size="small">
           <el-table-column prop="bill_no" label="单据编号" show-overflow-tooltip width="180" />
-          <el-table-column prop="biz_type" label="业务类型" show-overflow-tooltip width="130" />
+          <el-table-column prop="biz_type" label="业务类型" show-overflow-tooltip width="130">
+          <template #default="{ row }">{{ customerFinanceBusinessType(row.biz_type) }}</template>
+        </el-table-column>
           <el-table-column prop="record_type" label="变动类型" width="100">
             <template #default="{ row }">
               <el-tag :type="row.record_type === 'ADD' ? 'success' : 'danger'" size="small">
@@ -112,12 +115,18 @@
 </template>
 
 <script setup lang="ts">
+import { customerFinanceBusinessType } from '@/utils/customerFinanceDisplay'
+import { onSearchEnter } from '@/utils/searchEnter'
 import { ref, reactive, onMounted } from 'vue'
+import { useCachedListPage } from '@/composables/useCachedListPage'
 import { useRoute } from 'vue-router'
+import CustomerFinanceDetailHeader from './CustomerFinanceDetailHeader.vue'
+import { useBreakpoint } from '@/composables/useBreakpoint'
 import { getBalanceLogs, searchBalanceLogs, type DailyGroup } from '@/api'
 import { formatTableDate } from '@/utils/date'
 
 const route = useRoute()
+const { isTabletDown } = useBreakpoint()
 const customerId = route.params.customerId as string
 
 const loading = ref(false)
@@ -147,18 +156,18 @@ async function loadData() {
     let res
 
     if (hasSearch) {
-      const searchField: string[] = []
-      const searchValue: string[] = []
-      if (searchForm.biz_type) { searchField.push('biz_type'); searchValue.push(searchForm.biz_type) }
-      if (searchForm.record_type) { searchField.push('record_type'); searchValue.push(searchForm.record_type) }
-      if (searchForm.bill_no) { searchField.push('bill_no'); searchValue.push(searchForm.bill_no) }
-      if (searchForm.remark) { searchField.push('remark'); searchValue.push(searchForm.remark) }
-      if (dateRange.value?.[0]) { searchField.push('start_time'); searchValue.push(dateRange.value[0]) }
-      if (dateRange.value?.[1]) { searchField.push('end_time'); searchValue.push(dateRange.value[1]) }
+      const searchValue: Record<string, string> = {}
+      if (searchForm.biz_type) searchValue.biz_type = searchForm.biz_type
+      if (searchForm.record_type) searchValue.record_type = searchForm.record_type
+      if (searchForm.bill_no) searchValue.bill_no = searchForm.bill_no
+      if (searchForm.remark) searchValue.remark = searchForm.remark
+      // 后端按含边界的 datetime 比较，日期范围需覆盖结束日期全天（微秒精度）。
+      if (dateRange.value?.[0]) searchValue.start_time = `${dateRange.value[0]}T00:00:00`
+      if (dateRange.value?.[1]) searchValue.end_time = `${dateRange.value[1]}T23:59:59.999999`
 
       res = await searchBalanceLogs({
         customer_id: customerId,
-        search_field: JSON.stringify(searchField),
+        search_field: JSON.stringify(Object.keys(searchValue)),
         search_value: JSON.stringify(searchValue),
         page: pagination.value.page,
       })
@@ -173,7 +182,7 @@ async function loadData() {
       dailyGroups.value = res.data.daily_groups ?? []
       currentBalance.value = res.data.current_balance
       customerName.value = res.data.customer_name
-      tenantInfo.value = `${res.data.tenant_name} (${res.data.tenant_code})`
+      tenantInfo.value = res.data.tenant_name?.trim() || '—'
       pagination.value.total = res.data.total
       pagination.value.page_size = res.data.page_size
     }
@@ -196,6 +205,10 @@ function handleReset() {
   pagination.value.page = 1
   loadData()
 }
+
+
+// keep-alive 缓存页：被别处增删改标脏后，重新激活时静默重拉（分页/滚动保留）
+useCachedListPage(loadData)
 
 onMounted(() => {
   loadData()

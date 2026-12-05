@@ -1,3 +1,4 @@
+import { migrationForm, type MigrationResult } from '../utils/migration'
 /**
  * 模块：系统管理-组织机构（租客员工接口 tenant-orgs）
  * 源接口：app/api/v1/endpoints/tenant_employee_management.py
@@ -6,6 +7,7 @@
  */
 import { get, post } from '@/utils/request'
 import type { ApiResponse } from '@/utils/request'
+import { organizationForm } from '@/utils/organizationForm'
 
 /** 组织树节点（query/search 接口返回，仅含 org_code/name/children） */
 export interface OrgTreeNode {
@@ -16,13 +18,14 @@ export interface OrgTreeNode {
 
 /** 组织完整详情（detail 接口返回，对应 sys_organization 表字段） */
 export interface OrgDetail {
-  id: number
   company_id: string
   org_code: string
   org_name: string
   org_full_name: string | null
   sort_no: number
   org_type: string
+  org_type_label: string | null
+  name: string
   parent_id: string | null
   leader_name: string | null
   contact_address: string | null
@@ -61,7 +64,7 @@ export interface OrgDetailResponse {
 /** 创建组织入参（租客员工接口 tenant-orgs） */
 export interface OrgCreatePayload {
   org_name: string
-  sort_no: number
+  sort_no?: number
   org_type: string
   status?: number
   org_full_name?: string
@@ -140,6 +143,31 @@ export async function getOrgTree(orgId?: string): Promise<ApiResponse<OrgTreeRes
   return res
 }
 
+/**
+ * 获取全部组织树（顶级树全量，用于表单下拉）。
+ *
+ * 查询接口对**顶级树**分页（每棵含全部子孙节点）：不传 page_size 时默认只回 20 棵
+ * （page_size 上限 100，见后端 _get_page_size_from_request），顶级树超过 20 棵时
+ * 只取第 1 页会让下拉静默漏掉后面的树，故按 total 翻页取全。
+ */
+export async function getOrgTreeAll(): Promise<ApiResponse<OrgTreeResponse>> {
+  const pageSize = 100
+  let res = await get<OrgTreeResponse>('/api/v1/tenant-orgs/query', { page: 1, page_size: pageSize })
+  const total = Number(res.data.total) || 0
+  let batch = res.data.org || []
+  const orgs = [...batch]
+  // page 上限仅作防御：total 异常或后端重复返回同一页时避免死循环
+  for (let page = 2; orgs.length < total && batch.length > 0 && page <= 200; page += 1) {
+    const next = await get<OrgTreeResponse>('/api/v1/tenant-orgs/query', { page, page_size: pageSize })
+    batch = next.data.org || []
+    orgs.push(...batch)
+    res = next
+  }
+  res.data.org = orgs
+  res.data.tree = toLegacyNodes(orgs)
+  return res
+}
+
 /** 查询组织详情 */
 export function getOrgDetail(orgId: string): Promise<ApiResponse<OrgDetailResponse>> {
   return get<OrgDetailResponse>('/api/v1/tenant-orgs/detail', { org_id: orgId })
@@ -160,7 +188,7 @@ export function searchOrg(params: {
 
 /** 创建组织（租客员工接口） */
 export function createOrg(data: OrgCreatePayload): Promise<ApiResponse<OrgDetail>> {
-  return post<OrgDetail>('/api/v1/tenant-orgs', toFormData(data as unknown as Record<string, unknown>))
+  return post<OrgDetail>('/api/v1/tenant-orgs', organizationForm(data as unknown as Record<string, unknown>))
 }
 
 /** 创建组织（平台管理员接口） */
@@ -170,7 +198,7 @@ export function createPlatformOrg(data: PlatformOrgCreatePayload): Promise<ApiRe
 
 /** 修改组织 */
 export function updateOrg(data: OrgUpdatePayload): Promise<ApiResponse<OrgDetail>> {
-  return post<OrgDetail>('/api/v1/tenant-orgs/update', toFormData(data as unknown as Record<string, unknown>))
+  return post<OrgDetail>('/api/v1/tenant-orgs/update', organizationForm(data as unknown as Record<string, unknown>))
 }
 
 /** 删除组织 */
@@ -183,13 +211,26 @@ export function previewDeleteOrg(orgId: string): Promise<ApiResponse<OrgDeletePr
   return get<OrgDeletePreview>('/api/v1/tenant-orgs/delete/preview', { org_id: orgId })
 }
 
-/** 组织迁移（migrate_type：users 迁移员工 / children 迁移子组织） */
-export function migrateOrg(data: {
+/** 指定源组织子树内的员工分组迁移，不迁移子组织本身。 */
+export interface OrgMigrationGroup {
+  new_organization: string
+  change_user: string[]
+}
+export interface OrgMigratePayload {
   source_org_id: string
-  target_org_id: string
-  migrate_type: 'users' | 'children'
-}): Promise<ApiResponse<null>> {
-  return post<null>('/api/v1/tenant-orgs/migrate', toFormData(data as unknown as Record<string, unknown>))
+  change_message: OrgMigrationGroup[]
+}
+export interface OrgMigrationDetail {
+  user_id: string
+  user_name: string
+  old_org_id: string
+  old_org_name: string | null
+  new_org_id: string
+  new_org_name: string | null
+}
+/** 调用方必须明确列出员工 ID；由封装编码 change_message JSON。 */
+export function migrateOrg(data: OrgMigratePayload): Promise<ApiResponse<MigrationResult<OrgMigrationDetail>>> {
+  return post<MigrationResult<OrgMigrationDetail>>('/api/v1/tenant-orgs/migrate', migrationForm({ source_org_id: data.source_org_id }, data.change_message))
 }
 
 /** 查询组织下级关联（association/query，懒加载指定组织的下级树形结构） */

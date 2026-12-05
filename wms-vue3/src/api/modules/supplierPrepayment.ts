@@ -55,7 +55,7 @@ export interface SupplierPrepaymentLogItem {
   id?: number
   log_id: string
   biz_no: string
-  bill_no: string                          // 与 biz_no 同值
+  bill_no?: string                          // 与 biz_no 同值
   company_id?: string
   supplier_id: string
   biz_type: string                         // 如 PURCHASE_ORDER_AUDIT / PREPAYMENT_ORDER_CREATE / PREPAYMENT_ORDER_VOID
@@ -135,4 +135,23 @@ export function searchSupplierPrepaymentLogs(params: {
   sort_order?: string
 }): Promise<ApiResponse<SupplierPrepaymentLogListResponse>> {
   return get<SupplierPrepaymentLogListResponse>('/api/v1/tenant-suppliers/prepayment-logs/search', params as unknown as Record<string, unknown>)
+}
+
+
+/** 供应商统一预存款／预付款账户的使用明细。 */
+export interface SupplierPrepaymentUsageResponse {
+  total: number
+  page: number
+  page_size: number
+  supplier_summary: { supplier_id: string; supplier_name: string; prepayment_amount: string }
+  items: Array<Omit<SupplierPrepaymentLogItem, 'supplier_id' | 'account_item' | 'bill_no'> & { signed_amount: string }>
+}
+export function getSupplierPrepaymentUsage(params: {
+  supplier_id: string
+  page?: number
+  page_size?: number
+  sort_by?: string
+  sort_order?: string
+}): Promise<ApiResponse<SupplierPrepaymentUsageResponse>> {
+  return get<SupplierPrepaymentUsageResponse>('/api/v1/tenant-suppliers/prepayment-usage/list', params as unknown as Record<string, unknown>)
 }

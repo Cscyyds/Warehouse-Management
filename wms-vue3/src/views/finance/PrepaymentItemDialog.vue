@@ -16,7 +16,7 @@
         <span class="info-text">赠送合计：{{ order?.total_gift_amount || '-' }}</span>
       </div>
 
-      <el-button type="primary" size="small" @click="handleAdd" style="margin-bottom:8px">
+      <el-button v-perm="'POST /api/v1/tenant-finance/prepayment-orders/items/add'" type="primary" size="small" @click="handleAdd" style="margin-bottom:8px">
         <el-icon><Plus /></el-icon>新增明细
       </el-button>
 
@@ -35,10 +35,10 @@
         <el-table-column prop="remark" label="备注" min-width="120" show-overflow-tooltip>
           <template #default="{ row }">{{ row.remark || '-' }}</template>
         </el-table-column>
-        <el-table-column label="操作" :width="global_opt_width" fixed="right" align="center">
+        <el-table-column class-name="wms-table-actions" label="操作" :width="Math.max(300, Number(global_opt_width) || 0)" fixed="right" align="center">
           <template #default="{ row }">
-            <el-button link type="primary" size="small" @click="handleEdit(row)">编辑</el-button>
-            <el-button link type="danger" size="small" @click="handleDelete(row)">删除</el-button>
+            <TableRowActions><el-button v-perm="'POST /api/v1/tenant-finance/prepayment-orders/items/update'" link type="primary" size="small" @click="handleEdit(row)">编辑</el-button>
+            <el-button v-perm="'POST /api/v1/tenant-finance/prepayment-orders/items/delete'" link type="danger" size="small" @click="handleDelete(row)">删除</el-button></TableRowActions>
           </template>
         </el-table-column>
       </el-table>
@@ -69,14 +69,15 @@
         <el-form-item label="供应商开户银行">
           <el-input v-model="form.supplier_bank_name" placeholder="请输入开户银行" clearable />
         </el-form-item>
-        <el-form-item label="实付金额" required>
-          <el-input-number v-model="form.actual_amount" :min="0.01" :precision="2" controls-position="right" style="width:100%" />
-        </el-form-item>
         <el-form-item label="预付金额" required>
           <el-input-number v-model="form.prepayment_amount" :min="0.01" :precision="2" controls-position="right" style="width:100%" />
         </el-form-item>
         <el-form-item label="赠送金额">
           <el-input-number v-model="form.gift_amount" :min="0" :precision="2" controls-position="right" style="width:100%" />
+        </el-form-item>
+        <el-form-item label="实付金额">
+          <!-- 实付 = 预付 + 赠送：与本单表单页明细表口径一致，只读展示避免两处录入不一致 -->
+          <el-input :model-value="autoActualAmount" disabled />
         </el-form-item>
         <el-form-item label="备注">
           <el-input v-model="form.remark" type="textarea" :rows="2" placeholder="请输入备注" />
@@ -91,9 +92,10 @@
 </template>
 
 <script setup lang="ts">
+import { confirmAction } from '@/utils/actionDialog'
 import { global_opt_width } from '@/utils/data'
-import { ref, reactive } from 'vue'
-import { ElMessage, ElMessageBox } from 'element-plus'
+import { ref, reactive, computed } from 'vue'
+import { ElMessage } from 'element-plus'
 import { Plus } from '@element-plus/icons-vue'
 import {
   getPrepaymentOrderDetail, addPrepaymentOrderItems, updatePrepaymentOrderItem, deletePrepaymentOrderItem,
@@ -199,10 +201,15 @@ function handleEdit(row: PrepaymentLineItem) {
   formDialogVisible.value = true
 }
 
+/** 实付金额 = 预付 + 赠送（后端 E1/E10 要求 actual_amount>0，口径与表单页明细表一致） */
+const autoActualAmount = computed(() =>
+  (Number(form.prepayment_amount || 0) + Number(form.gift_amount || 0)).toFixed(2)
+)
+
 async function handleSubmit() {
-  if (form.actual_amount <= 0) { ElMessage.warning('实付金额必须大于0'); return }
   if (form.prepayment_amount <= 0) { ElMessage.warning('预付金额必须大于0'); return }
   if (form.gift_amount < 0) { ElMessage.warning('赠送金额不能为负'); return }
+  form.actual_amount = Number(autoActualAmount.value)
   submitting.value = true
   try {
     if (formMode.value === 'add') {
@@ -242,7 +249,7 @@ async function handleSubmit() {
 async function handleDelete(row: PrepaymentLineItem) {
   if (!row.prepayment_item_id) return
   try {
-    await ElMessageBox.confirm(`确认删除供应商「${row.supplier_name || ''}」的明细？`, '提示', { confirmButtonText: '确认删除', type: 'warning' })
+    await confirmAction(`确认删除供应商「${row.supplier_name || ''}」的明细？`, '提示', { confirmButtonText: '确认删除', type: 'warning' })
     await deletePrepaymentOrderItem(row.prepayment_item_id)
     ElMessage.success('删除成功')
     await loadItems()

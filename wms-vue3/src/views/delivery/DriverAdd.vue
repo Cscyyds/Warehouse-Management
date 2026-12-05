@@ -8,13 +8,13 @@
         <h3>{{ isEdit ? '编辑司机档案' : '新增司机档案' }}</h3>
       </div>
       <div class="header-actions">
-        <el-button @click="handleReset">重置</el-button>
-        <el-button type="primary" :loading="submitting" @click="handleSubmit">保存</el-button>
+        <el-button :disabled="loading || submitting" @click="handleReset">重置</el-button>
+        <el-button type="primary" :loading="submitting" :disabled="loading || (isEdit && !detailLoaded)" @click="handleSubmit">保存</el-button>
       </div>
     </div>
 
-    <div class="page-body">
-      <el-form ref="formRef" :model="formData" :rules="rules" label-width="110px" size="default">
+    <div v-loading="loading" class="page-body">
+      <el-form ref="formRef" :disabled="loading || submitting || (isEdit && !detailLoaded)" :model="formData" :rules="rules" label-width="110px" size="default">
         <el-row :gutter="16">
           <el-col :span="24">
             <div class="form-section-title"><span class="section-line" />基本信息</div>
@@ -119,7 +119,7 @@
   <el-dialog v-model="userDialogVisible" title="选择员工" width="500px" :close-on-click-modal="false" destroy-on-close>
     <el-form inline size="default" style="margin-bottom:12px">
       <el-form-item>
-        <el-input v-model="userSearch" placeholder="姓名/手机号" clearable style="width:200px" />
+        <el-input @keydown.enter="onSearchEnter($event, loadUserOptions)" v-model="userSearch" placeholder="姓名/手机号" clearable style="width:200px" />
       </el-form-item>
       <el-form-item>
         <el-button type="primary" @click="loadUserOptions">查询</el-button>
@@ -137,18 +137,24 @@
 </template>
 
 <script setup lang="ts">
-import { ref, reactive, onMounted } from 'vue'
+import { onSearchEnter } from '@/utils/searchEnter'
+import { showErrorDialog } from '@/utils/errorFeedback'
+import { ref, reactive, onActivated, onDeactivated, onBeforeUnmount, onMounted } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { ArrowLeft, Search } from '@element-plus/icons-vue'
 import type { FormInstance, FormRules } from 'element-plus'
-import { createDriver, updateDriver, type DriverItem } from '@/api'
+import { createDriver, updateDriver, getDriverDetail } from '@/api'
 import { get } from '@/utils/request'
 
 const router = useRouter()
 const route = useRoute()
 const formRef = ref<FormInstance>()
 const submitting = ref(false)
+const loading = ref(false)
+const detailLoaded = ref(false)
+let detailSequence = 0
+const pageSession = localStorage.getItem('token')
 
 const isEdit = route.query.mode === 'edit'
 const driverId = route.query.id as string | undefined
@@ -208,27 +214,44 @@ function handleReset() {
   formRef.value?.clearValidate()
 }
 
-function loadEditData() {
-  const raw = sessionStorage.getItem('editData:driver')
-  if (!raw) return
-  const row: DriverItem = JSON.parse(raw)
-  Object.assign(formData, {
-    driver_type: row.driver_type,
-    user_id: row.user_id || '',
-    user_display: row.user_id ? `${row.driver_name}（${row.driver_phone}）` : '',
-    driver_name: row.driver_name,
-    driver_phone: row.driver_phone,
-    driver_license_no: row.driver_license_no || '',
-    license_expire_date: row.license_expire_date || '',
-    status: row.status,
-    remark: row.remark || '',
-  })
+async function loadEditData() {
+  const sequence = ++detailSequence
+  loading.value = true
+  detailLoaded.value = false
+  try {
+    if (!driverId) throw new Error('缺少司机ID')
+    const { data: row } = await getDriverDetail(driverId)
+    if (sequence !== detailSequence || localStorage.getItem('token') !== pageSession) return
+    if (!row || row.driver_id !== driverId) throw new Error('司机详情与当前页面不一致')
+    Object.assign(formData, {
+      driver_type: row.driver_type,
+      user_id: row.user_id || '',
+      user_display: row.user_id ? `${row.driver_name}（${row.driver_phone}）` : '',
+      driver_name: row.driver_name,
+      driver_phone: row.driver_phone,
+      driver_license_no: row.driver_license_no || '',
+      license_expire_date: row.license_expire_date || '',
+      status: row.status,
+      remark: row.remark || '',
+    })
+    detailLoaded.value = true
+  } catch (error: any) {
+    if (sequence !== detailSequence || localStorage.getItem('token') !== pageSession) return
+    if (error?.response?.status === 403) router.back()
+    else if (!error?.__handledMessage) showErrorDialog('加载司机详情失败，请重试')
+  } finally {
+    if (sequence === detailSequence) loading.value = false
+  }
 }
 
 async function handleSubmit() {
-  await formRef.value?.validate()
+  if (submitting.value || loading.value || (isEdit && !detailLoaded.value)) return
+  const sequence = detailSequence
   submitting.value = true
   try {
+    await formRef.value?.validate()
+    if (sequence !== detailSequence || localStorage.getItem('token') !== pageSession
+      || loading.value || (isEdit && !detailLoaded.value)) return
     if (isEdit && driverId) {
       await updateDriver({
         driver_id: driverId,
@@ -256,7 +279,7 @@ async function handleSubmit() {
     }
     router.push('/delivery/driver')
   } catch (e: any) {
-    if (e?.response?.data?.detail) ElMessage.error(e.response.data.detail)
+    if (e?.response?.data?.detail) showErrorDialog(e.response.data.detail)
   } finally {
     submitting.value = false
   }
@@ -291,8 +314,17 @@ function confirmUserSelect() {
 }
 
 onMounted(() => {
-  if (isEdit) loadEditData()
+  if (isEdit) void loadEditData()
 })
+let skipFirstActivate = true
+onActivated(() => {
+  if (skipFirstActivate) { skipFirstActivate = false; return }
+  // 未完成的请求离开时作废；成功载入后切换标签保留编辑草稿。
+  if (isEdit && !detailLoaded.value && !loading.value) void loadEditData()
+})
+function invalidateDetail() { detailSequence++; loading.value = false }
+onDeactivated(invalidateDetail)
+onBeforeUnmount(invalidateDetail)
 </script>
 
 <style scoped>
